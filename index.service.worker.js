@@ -4,7 +4,7 @@
 // Incrementing CACHE_VERSION will kick off the install event and force
 // previously cached resources to be updated from the network.
 /** @type {string} */
-const CACHE_VERSION = '1797226209|3965068';
+const CACHE_VERSION = '1797230025|4983303';
 /** @type {string} */
 const CACHE_PREFIX = 'Plov Cooking Sim-sw-cache-';
 const CACHE_NAME = CACHE_PREFIX + CACHE_VERSION;
@@ -107,20 +107,16 @@ self.addEventListener(
 				// Try to use cache first
 				const cache = await caches.open(CACHE_NAME);
 				if (isNavigate) {
-					// Check if we have full cache during HTML page request.
-					/** @type {Response[]} */
-					const fullCache = await Promise.all(FULL_CACHE.map((name) => cache.match(name)));
-					const missing = fullCache.some((v) => v === undefined);
-					if (missing) {
-						try {
-							// Try network if some cached file is missing (so we can display offline page in case).
-							const response = await fetchAndCache(event, cache, isCacheable);
-							return response;
-						} catch (e) {
-							// And return the hopefully always cached offline page in case of network failure.
-							console.error('Network error: ', e); // eslint-disable-line no-console
-							return caches.match(OFFLINE_URL);
+					try {
+						const response = await fetchAndCache(event, cache, true);
+						return response;
+					} catch (e) {
+						const cachedNav = await cache.match(event.request);
+						if (cachedNav != null) {
+							return cachedNav;
 						}
+						console.error('Network error: ', e); // eslint-disable-line no-console
+						return caches.match(OFFLINE_URL);
 					}
 				}
 				let cached = await cache.match(event.request);
