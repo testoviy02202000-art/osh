@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://testoviy02202000-art.github.io/osh/sitemap.xml
