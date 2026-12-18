@@ -1,6 +1,12 @@
 <!DOCTYPE html>
 <html lang="uz">
 	<head>
+<script>/* v0.53: unlock Web Audio on the first touch (Telegram Android webview kept Godot's AudioContext suspended = no sound) */
+(function(){var C=window.AudioContext||window.webkitAudioContext;if(!C)return;var list=[];function W(){var c=new C(...arguments);list.push(c);return c;}W.prototype=C.prototype;window.AudioContext=W;if(window.webkitAudioContext)window.webkitAudioContext=W;
+function unlock(){list.forEach(function(c){try{if(c.state!=='running')c.resume();var b=c.createBuffer(1,1,22050),s=c.createBufferSource();s.buffer=b;s.connect(c.destination);s.start(0);}catch(e){}});}
+['touchstart','touchend','pointerdown','pointerup','click','keydown'].forEach(function(e){window.addEventListener(e,unlock,{capture:true,passive:true});});
+document.addEventListener('visibilitychange',function(){if(!document.hidden)unlock();});})();</script>
+
 		<meta charset="utf-8">
 		<meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0">
 		<title>Palov — o‘zbek oshini pishirishni o‘rganing (bepul o‘yin)</title>
