@@ -3,7 +3,7 @@
  * JavaScriptBridge (scripts/autoload/game.gd tg_call). The list UI itself is tg-top.js. */
 (function () {
   var API = "https://palov-top.testoviy02202000.workers.dev";   // Cloudflare Worker (server/worker.js)
-  var BOT_LINK = "https://t.me/OshSimulyatoriBot?startapp";
+  var BOT_LINK = "https://t.me/PalovUzBot/play?startapp=g";
   var tg = window.Telegram && Telegram.WebApp;
   if (!tg || !tg.initData) return;
 
