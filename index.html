@@ -1,6 +1,56 @@
 <!DOCTYPE html>
 <html lang="uz">
 	<head>
+		<!-- UPDATE-CHECK-START -->
+		<script>window.PALOV_VERSION="0.56.0";
+/* v0.56 web auto-update (Odysseus: "make it update automatically when we have a new version").
+ * The page carries the version it was built with (window.PALOV_VERSION, stamped by
+ * tools/stamp_version.py). On start we ask the site for version.json (never cached). If the site
+ * is newer than this page (an old copy kept by the service worker / Telegram), we drop the service
+ * worker + its caches and reload once with ?v=<new> (busts the HTTP cache; the #tgWebApp... hash
+ * with the Telegram login data is kept). Never loops: one try per new version per tab. */
+(function () {
+  var cur = window.PALOV_VERSION || "";
+  if (!cur || !window.fetch) return;
+  function show() {
+    try {
+      var d = document.createElement("div");
+      d.id = "palov-updating";
+      d.style.cssText = "position:fixed;inset:0;z-index:99999;background:#1a120c;color:#ffd88a;" +
+        "display:flex;align-items:center;justify-content:center;font:700 22px system-ui,sans-serif";
+      d.textContent = "Yangilanmoqda…";
+      (document.body || document.documentElement).appendChild(d);
+    } catch (e) {}
+  }
+  fetch("version.json?t=" + Date.now(), { cache: "no-store" })
+    .then(function (r) { return r.ok ? r.json() : null; })
+    .then(function (j) {
+      var nv = j && j.v ? String(j.v) : "";
+      if (!nv || nv === cur) return;
+      var key = "palov_upd_" + nv;
+      try { if (sessionStorage.getItem(key)) return; sessionStorage.setItem(key, "1"); } catch (e) {}
+      show();
+      var jobs = [];
+      if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) {
+        jobs.push(navigator.serviceWorker.getRegistrations().then(function (rs) {
+          return Promise.all(rs.map(function (r) { return r.unregister(); }));
+        }).catch(function () {}));
+      }
+      if (window.caches && caches.keys) {
+        jobs.push(caches.keys().then(function (ks) {
+          return Promise.all(ks.map(function (k) { return caches.delete(k); }));
+        }).catch(function () {}));
+      }
+      Promise.all(jobs).then(function () {
+        var q = new URLSearchParams(location.search);
+        q.set("v", nv);
+        location.replace(location.pathname + "?" + q.toString() + location.hash);
+      });
+    })
+    .catch(function () {});
+})();
+</script>
+		<!-- UPDATE-CHECK-END -->
 		<script src="audio-unlock.js?v=54"></script>
 <script>/* v0.53: unlock Web Audio on the first touch (Telegram Android webview kept Godot's AudioContext suspended = no sound) */
 (function(){var C=window.AudioContext||window.webkitAudioContext;if(!C)return;var list=[];function W(){var c=new C(...arguments);list.push(c);return c;}W.prototype=C.prototype;window.AudioContext=W;if(window.webkitAudioContext)window.webkitAudioContext=W;
@@ -142,7 +192,7 @@ body {
 
 		<script src="index.js"></script>
 		<script>
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":false,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":11858880,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4,"serviceWorker":"index.service.worker.js"};
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":false,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":11797704,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4,"serviceWorker":"index.service.worker.js"};
 const GODOT_THREADS_ENABLED = false;
 const engine = new Engine(GODOT_CONFIG);
 
