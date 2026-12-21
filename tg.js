@@ -27,15 +27,21 @@
     if (window.PalovTop) return Promise.resolve();
     if (!uiLoading) uiLoading = new Promise(function (ok, bad) {
       var s = document.createElement("script");
-      s.src = "tg-top.js?v=50"; s.onload = ok; s.onerror = bad;
+      s.src = "tg-top.js?v=54"; s.onload = ok; s.onerror = bad;
       document.head.appendChild(s);
     });
     return uiLoading;
   }
 
+  function inviteLink() {
+    var sp = tg.initDataUnsafe && tg.initDataUnsafe.start_param;
+    if (sp && /^g_-\d+$/.test(sp)) return "https://t.me/PalovUzBot/play?startapp=" + sp;
+    return BOT_LINK;
+  }
+
   window.PalovAPI = {
-    top: function (dish, board) { return post("/top", { dish: dish, board: board }); },
-    invite: function () { haptic("light"); shareLink("Palov: kim eng mazali osh pishiradi? Meni yengib ko‘r!", BOT_LINK); },
+    top: function (dish, board, period) { return post("/top", { dish: dish, board: board, period: period || "week" }); },
+    invite: function () { haptic("light"); shareLink("Palov: kim eng mazali osh pishiradi? Meni yengib ko‘r!", inviteLink()); },
     haptic: haptic,
   };
   window.PalovTG = {

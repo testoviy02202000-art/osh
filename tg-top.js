@@ -37,6 +37,10 @@
 .pt-tab{flex:1;height:34px;border:0;border-radius:9px;background:transparent;color:#b9a58c;font-size:13px;font-weight:600;cursor:pointer;transition:opacity 120ms}
 .pt-tab.on{background:#d9982c;color:#120d0a}
 .pt-tab.hid{display:none}
+.pt-subtabs{display:flex;gap:6px;margin:-4px 16px 10px;padding:3px;background:#1a130e;border:1px solid #3a2a1e;border-radius:10px}
+.pt-subtabs.hid{display:none}
+.pt-subtab{flex:1;height:28px;border:0;border-radius:7px;background:transparent;color:#b9a58c;font-size:12px;font-weight:600;cursor:pointer;transition:opacity 120ms}
+.pt-subtab.on{background:#d9982c;color:#120d0a}
 .pt-chips{display:flex;gap:8px;padding:0 16px 12px;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
 .pt-chips::-webkit-scrollbar{display:none}
 .pt-chip{flex:0 0 auto;padding:7px 13px;border-radius:999px;border:1px solid #3a2a1e;background:#211812;color:#b9a58c;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap}
@@ -87,6 +91,7 @@
     open: false,
     dish: 'toy_osh',
     board: 'week',
+    groupPeriod: 'week',
     groupAvailable: false,
     reqId: 0,
     cache: Object.create(null)
@@ -188,6 +193,23 @@
       tabsWrap.appendChild(b);
     });
 
+    // Group period switch ("Bu hafta" / "Barcha vaqt") — visible only on Group tab
+    const subTabsWrap = makeEl('div', 'pt-subtabs hid');
+    const subTabBtns = {};
+    [['week', 'Bu hafta'], ['all', 'Barcha vaqt']].forEach(([id, label]) => {
+      const b = makeEl('button', 'pt-subtab', label);
+      b.type = 'button';
+      b.onclick = () => {
+        if (state.groupPeriod === id) return;
+        haptic('light');
+        state.groupPeriod = id;
+        syncControls();
+        load();
+      };
+      subTabBtns[id] = b;
+      subTabsWrap.appendChild(b);
+    });
+
     // Dish chips
     const chipsWrap = makeEl('div', 'pt-chips');
     const chipBtns = {};
@@ -219,7 +241,7 @@
     };
     ft.append(meBar, invBtn);
 
-    shell.append(hd, orn, tabsWrap, chipsWrap, body, ft);
+    shell.append(hd, orn, tabsWrap, subTabsWrap, chipsWrap, body, ft);
     ov.appendChild(shell);
     document.body.appendChild(ov);
 
@@ -227,7 +249,7 @@
       if (state.open && e.key === 'Escape') PalovTop.hide();
     });
 
-    el = { ov, tabBtns, chipBtns, body, meBar };
+    el = { ov, tabBtns, subTabsWrap, subTabBtns, chipBtns, body, meBar };
   }
 
   function syncControls() {
@@ -236,6 +258,12 @@
       b.classList.toggle('on', state.board === id);
       if (id === 'group') b.classList.toggle('hid', !state.groupAvailable);
     });
+    if (el.subTabsWrap) {
+      el.subTabsWrap.classList.toggle('hid', state.board !== 'group');
+      ['week', 'all'].forEach((id) => {
+        el.subTabBtns[id].classList.toggle('on', state.groupPeriod === id);
+      });
+    }
     DISHES.forEach(([id]) => {
       const b = el.chipBtns[id];
       const on = state.dish === id;
@@ -336,7 +364,8 @@
   }
 
   function load(forceFresh) {
-    const key = state.dish + ':' + state.board;
+    const period = state.board === 'group' ? state.groupPeriod : state.board;
+    const key = state.dish + ':' + state.board + ':' + period;
     const hit = state.cache[key];
     const hasFresh = !forceFresh && hit && (Date.now() - hit.ts < CACHE_TTL);
     const id = ++state.reqId;
@@ -354,7 +383,7 @@
     }
 
     Promise.resolve()
-      .then(() => fn(state.dish, state.board))
+      .then(() => fn(state.dish, state.board, state.board === 'group' ? state.groupPeriod : undefined))
       .then((data) => {
         state.cache[key] = { ts: Date.now(), data };
         if (state.open && id === state.reqId) renderData(data);
