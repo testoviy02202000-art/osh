@@ -1,0 +1,3 @@
+56d1f194bfc5716109b73185a8ed3a0945a54f668527678878d7f4be9f35ab6c  osh-simulyatori-v0.60.0-32bit.apk
+887b572a0ddfaa0d1e47c0f1fc2ccca65ef0414086d80016f62375fbc4eb627a  osh-simulyatori.apk
+13da8a2941bafd32f855c706a5bd7a6231a059a63abd58e7d6477726868388fa  OshSimulyatori-v0.60.0-windows.zip
