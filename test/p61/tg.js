@@ -1,0 +1,128 @@
+/* Palov v0.50: Telegram-only glue for the best-chefs list. Loaded by index.html only inside a
+ * Telegram Mini App (after telegram-web-app.js). The game calls window.PalovTG.* through
+ * JavaScriptBridge (scripts/autoload/game.gd tg_call). The list UI itself is tg-top.js. */
+/* Rescue for players stuck on 0.50-0.55 (Dec 22: Telegram on a PC still opened 0.53). Those pages are served
+ * from their own old service worker, which never asks the site for a newer one, and they have no update
+ * check. But they do load this file from the network, so it is the one door in: drop the old worker and its
+ * copies, then open the new page. Pages since 0.56 carry PALOV_VERSION and check by themselves. */
+(function () {
+  if (window.PALOV_VERSION) return;
+  var KEY = "palov_rescue";
+  try { if (sessionStorage.getItem(KEY)) return; sessionStorage.setItem(KEY, "1"); } catch (e) { if (/[?&]v=/.test(location.search)) return; }
+  var none = function () {}, jobs = [];
+  if (navigator.serviceWorker) jobs.push(navigator.serviceWorker.getRegistrations().then(function (rs) {
+    return Promise.all(rs.map(function (r) { return r.unregister(); }));
+  }).catch(none));
+  if (window.caches) jobs.push(caches.keys().then(function (ks) {
+    return Promise.all(ks.map(function (k) { return caches.delete(k); }));
+  }).catch(none));
+  Promise.all(jobs).then(function () {
+    location.replace(location.pathname + "?v=" + Date.now() + location.hash);
+  });
+})();
+(function () {
+  var API = "https://palov-top.testoviy02202000.workers.dev";   // Cloudflare Worker (server/worker.js)
+  // Never put a group id in a link the player sends on: the friend may open it in another group,
+  // and that group's list would then be tied to the first one.
+  var BOT_LINK = "https://t.me/PalovUzBot/play?startapp=g";
+  var tg = window.Telegram && Telegram.WebApp;
+  if (!tg || !tg.initData) return;
+
+  function post(path, body) {
+    body.initData = tg.initData;
+    return fetch(API + path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
+      .then(function (r) { if (!r.ok && r.status !== 401) throw new Error("http " + r.status); return r.json(); });
+  }
+  function haptic(kind) {
+    try {
+      if (kind === "success") tg.HapticFeedback.notificationOccurred("success");
+      else tg.HapticFeedback.selectionChanged();
+    } catch (e) {}
+  }
+  function shareLink(text, url) {
+    var u = "https://t.me/share/url?url=" + encodeURIComponent(url) + "&text=" + encodeURIComponent(text);
+    try { tg.openTelegramLink(u); } catch (e) { window.open(u, "_blank"); }
+  }
+  var uiLoading = null;
+  function loadUI() {
+    if (window.PalovTop) return Promise.resolve();
+    if (!uiLoading) uiLoading = new Promise(function (ok, bad) {
+      var s = document.createElement("script");
+      s.src = "tg-top.js?v=54"; s.onload = ok; s.onerror = bad;
+      document.head.appendChild(s);
+    });
+    return uiLoading;
+  }
+
+  // v0.59: a small note over the game (no dialog, it goes away by itself).
+  function note(text) {
+    var d = document.createElement("div");
+    d.textContent = text;
+    d.style.cssText = "position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:99999;max-width:86vw;" +
+      "box-sizing:border-box;padding:12px 18px;border-radius:14px;background:#2a1a10;color:#fff4dc;border:1px solid #b8862f;" +
+      "font:600 15px/1.35 system-ui,sans-serif;text-align:center;pointer-events:none";
+    document.body.appendChild(d);
+    setTimeout(function () { d.remove(); }, 5000);
+  }
+
+  // v0.59: a result is kept on the phone until the server has it. It used to vanish without a word
+  // when the connection dropped at the wrong moment.
+  var KEY = "palov_unsent", MIN_PLAY_S = 180, sending = false, retries = 0, mem = null;
+  function me() { var u = tg.initDataUnsafe && tg.initDataUnsafe.user; return u ? u.id : 0; }
+  function unsent() {
+    if (mem) return mem;   // storage is blocked on this phone: keep them at least while the game is open
+    try { return JSON.parse(localStorage.getItem(KEY)) || []; } catch (e) { return []; }
+  }
+  function keep(list) {
+    list = list.slice(-20);
+    try { localStorage.setItem(KEY, JSON.stringify(list)); mem = null; } catch (e) { mem = list; }
+  }
+  function drop(id) { keep(unsent().filter(function (r) { return r.id !== id; })); }
+  // Returns the rows still waiting for this Telegram user.
+  function mine() { return unsent().filter(function (r) { return r.uid === me(); }); }
+  function flush(tell) {
+    if (sending) return;
+    var r = mine()[0];
+    if (!r) { retries = 0; return; }
+    sending = true;
+    fetch(API + "/submit", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ dish: r.dish, score: r.score, play_s: r.play_s, initData: tg.initData }) })
+      .then(function (res) {
+        if (res.status === 400) { drop(r.id); return true; }   // the server will never take this one
+        if (!res.ok) throw new Error("http " + res.status);
+        drop(r.id); haptic("success");
+        if (r.late) note("Natijangiz ro‘yxatga yuborildi: " + r.score + "%");
+        return true;
+      })
+      .then(function () { sending = false; retries = 0; flush(false); })
+      .catch(function () {
+        sending = false;
+        keep(unsent().map(function (x) { if (x.id === r.id) x.late = true; return x; }));
+        if (tell) note("Natija hali yuborilmadi. Internet qaytganda o‘zi yuboriladi.");
+        if (retries < 5) setTimeout(function () { flush(false); }, 4000 * Math.pow(2, retries++));
+      });
+  }
+  window.addEventListener("online", function () { retries = 0; flush(false); });
+
+  window.PalovAPI = {
+    top: function (dish, board, period) { return post("/top", { dish: dish, board: board, period: period || "week" }); },
+    invite: function () { haptic("light"); shareLink("Palov: kim eng mazali osh pishiradi? Meni yengib ko‘r!", BOT_LINK); },
+    haptic: haptic,
+  };
+  window.PalovTG = {
+    inTG: function () { return true; },
+    submit: function (dish, score, playS) {
+      if (!(playS >= MIN_PLAY_S)) { note("Ro‘yxatga faqat 3 daqiqadan uzoq pishirilgan taom kiradi."); return; }
+      var r = { id: Date.now() + "_" + Math.random(), uid: me(), dish: dish, score: score, play_s: playS };
+      var list = unsent(); list.push(r); keep(list);
+      retries = 0;
+      flush(true);
+    },
+    show: function (dish) {
+      loadUI().then(function () { window.PalovTop.show(dish || "toy_osh", "week"); }).catch(function () {});
+    },
+    // The bot link opens the game right inside Telegram; the site link threw the friend out to a browser.
+    share: function (text) { shareLink(text, BOT_LINK); },
+  };
+  flush(false);   // results left over from last time
+})();
