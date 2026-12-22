@@ -1,6 +1,25 @@
 /* Palov v0.50: Telegram-only glue for the best-chefs list. Loaded by index.html only inside a
  * Telegram Mini App (after telegram-web-app.js). The game calls window.PalovTG.* through
  * JavaScriptBridge (scripts/autoload/game.gd tg_call). The list UI itself is tg-top.js. */
+/* Rescue for players stuck on 0.50-0.55 (Dec 22: Telegram on a PC still opened 0.53). Those pages are served
+ * from their own old service worker, which never asks the site for a newer one, and they have no update
+ * check. But they do load this file from the network, so it is the one door in: drop the old worker and its
+ * copies, then open the new page. Pages since 0.56 carry PALOV_VERSION and check by themselves. */
+(function () {
+  if (window.PALOV_VERSION) return;
+  var KEY = "palov_rescue";
+  try { if (sessionStorage.getItem(KEY)) return; sessionStorage.setItem(KEY, "1"); } catch (e) { if (/[?&]v=/.test(location.search)) return; }
+  var none = function () {}, jobs = [];
+  if (navigator.serviceWorker) jobs.push(navigator.serviceWorker.getRegistrations().then(function (rs) {
+    return Promise.all(rs.map(function (r) { return r.unregister(); }));
+  }).catch(none));
+  if (window.caches) jobs.push(caches.keys().then(function (ks) {
+    return Promise.all(ks.map(function (k) { return caches.delete(k); }));
+  }).catch(none));
+  Promise.all(jobs).then(function () {
+    location.replace(location.pathname + "?v=" + Date.now() + location.hash);
+  });
+})();
 (function () {
   var API = "https://palov-top.testoviy02202000.workers.dev";   // Cloudflare Worker (server/worker.js)
   // Never put a group id in a link the player sends on: the friend may open it in another group,
