@@ -4,7 +4,7 @@
 // Incrementing CACHE_VERSION will kick off the install event and force
 // previously cached resources to be updated from the network.
 /** @type {string} */
-const CACHE_VERSION = '1797925544|9203201';
+const CACHE_VERSION = '1797936360|9714092';
 /** @type {string} */
 const CACHE_PREFIX = 'Plov Cooking Sim-sw-cache-';
 const CACHE_NAME = CACHE_PREFIX + CACHE_VERSION;
