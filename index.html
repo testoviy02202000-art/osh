@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="uz">
 	<head>
-		<script>window.PALOV_VERSION="0.62.0";window.PALOV_FILES={"index.js": {"h": "e5dc4368b92d", "n": 243663, "z": 59527, "x": "gz"}, "index.wasm": {"h": "0a171858b517", "n": 22960160, "z": 3891409, "x": "br"}, "index.pck": {"h": "ae1e6effe6d8", "n": 1388652, "z": 1225209, "x": "gz"}, "game.pck": {"h": "875a391b0e3a", "n": 3891932, "z": 3852661, "x": "gz"}, "sounds.pck": {"h": "425d8b738b2c", "n": 4053460, "z": 3667136, "x": "gz"}, "unbrotli.wasm": {"h": "5bc03e432819", "n": 171748, "z": 72429, "x": "gz"}};window.PALOV_MIRROR="https://cdn.jsdelivr.net/gh/testoviy02202000-art/osh@ce12c368f24e5688c1092d4c3fe7d368b80a8fbe/f/";
+		<script>window.PALOV_VERSION="0.62.0";window.PALOV_FILES={"index.js": {"h": "e5dc4368b92d", "n": 243663, "z": 59527, "x": "gz"}, "index.wasm": {"h": "0a171858b517", "n": 22960160, "z": 3891409, "x": "br"}, "index.pck": {"h": "ae1e6effe6d8", "n": 1388652, "z": 1225209, "x": "gz"}, "game.pck": {"h": "875a391b0e3a", "n": 3891932, "z": 3852661, "x": "gz"}, "sounds.pck": {"h": "425d8b738b2c", "n": 4053460, "z": 3667136, "x": "gz"}, "unbrotli.wasm": {"h": "5bc03e432819", "n": 171748, "z": 72429, "x": "gz"}};window.PALOV_MIRROR="https://cdn.jsdelivr.net/gh/testoviy02202000-art/osh@c74a12f651e09f01a72b160f0052bc5ef369c536/f/";
 /* Palov page loader (v0.62). Put inline at the top of <head> by tools/make_web_site.py.
  *
  * Measured from Tashkent (Dec 22-23): jsDelivr fills the player's whole line (8.8 of 9.5 Mbit/s, about what a
@@ -168,12 +168,13 @@
     BIG_LEFT[name] = BIG.indexOf(name) >= 0;
     var f = FILES[name], parts = [], loaded = 0;
     if (!window.DecompressionStream || !window.AbortController) return wholeFile(name);
+    // A Brotli file is called .br.gz: jsDelivr gives pieces (Range) only of a type it does not pack itself.
     var pieces = [];
     for (var a = 0; a < f.z; a += PIECE) pieces.push(piece(a, Math.min(a + PIECE, f.z)));
     pump();
     function piece(from, to) {
       var p = new Promise(function (ok, fail) {
-        queue[name === "unbrotli.wasm" ? "unshift" : "push"]({ path: f.h + "-" + name + "." + f.x, from: from, to: to, size: f.z, seen: 0, tries: 0, by: [], stops: [],
+        queue[name === "unbrotli.wasm" ? "unshift" : "push"]({ path: f.h + "-" + name + "." + f.x + (f.x === "br" ? ".gz" : ""), from: from, to: to, size: f.z, seen: 0, tries: 0, by: [], stops: [],
           ok: ok, fail: fail, tell: function (n) { loaded += n; progress(name, loaded / f.z); } });
       });
       p.catch(function () {});
