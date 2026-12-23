@@ -1,20 +1,26 @@
 <!DOCTYPE html>
 <html lang="uz">
 	<head>
-		<script>window.PALOV_VERSION="0.61.0";window.PALOV_FILES={"index.js": {"h": "e5dc4368b92d", "n": 243663, "z": 59527}, "index.wasm": {"h": "8551bceeeb39", "n": 28029242, "z": 6672538}, "index.pck": {"h": "05c2058eff9d", "n": 5341492, "z": 5149502}, "sounds.pck": {"h": "425d8b738b2c", "n": 4053460, "z": 3667136}};window.PALOV_MIRROR="https://cdn.jsdelivr.net/gh/testoviy02202000-art/osh@84e3a786d0271cccdcf779edb60c2176a873d575/f/";
-/* Palov page loader (v0.61). Put inline at the top of <head> by tools/make_web_site.py.
+		<script>window.PALOV_VERSION="0.62.0";window.PALOV_FILES={"index.js": {"h": "e5dc4368b92d", "n": 243663, "z": 59527, "x": "gz"}, "index.wasm": {"h": "0a171858b517", "n": 22960160, "z": 3891409, "x": "br"}, "index.pck": {"h": "ae1e6effe6d8", "n": 1388652, "z": 1225209, "x": "gz"}, "game.pck": {"h": "875a391b0e3a", "n": 3891932, "z": 3852661, "x": "gz"}, "sounds.pck": {"h": "425d8b738b2c", "n": 4053460, "z": 3667136, "x": "gz"}, "unbrotli.wasm": {"h": "5bc03e432819", "n": 171748, "z": 72429, "x": "gz"}};window.PALOV_MIRROR="https://cdn.jsdelivr.net/gh/testoviy02202000-art/osh@ce12c368f24e5688c1092d4c3fe7d368b80a8fbe/f/";
+/* Palov page loader (v0.62). Put inline at the top of <head> by tools/make_web_site.py.
  *
- * Why: from Tashkent GitHub Pages sometimes gives a big file at 0.2-0.8 Mbit/s and sometimes at 10, on the
- * same line (measured Dec 22). So the packed files are taken in pieces from two servers at once, GitHub and
- * jsDelivr: the faster one simply ends up doing most of the work, and a piece that hangs is asked again elsewhere.
+ * Measured from Tashkent (Dec 22-23): jsDelivr fills the player's whole line (8.8 of 9.5 Mbit/s, about what a
+ * server inside the city gives); GitHub Pages gives 6-10 one minute and 0.2-0.8 the next. So the packed files
+ * come in pieces from jsDelivr, and GitHub steps in only when jsDelivr is slow, silent or down. That also keeps
+ * a crowd of players away from GitHub's monthly traffic limit.
+ *
+ * The line is the limit, so the menu takes as little as possible: the engine (Brotli, unpacked by
+ * unbrotli.wasm: a third smaller than gzip), and only the files the menu needs. The rest of the game
+ * (game.pck) and then the sounds come while the player looks at the menu.
  *
  * Every file is asked for by its content hash. An old copy (old service worker, Telegram's cache) can then
  * never be served as the new one, and an update downloads only the files that really changed.
- * PALOV_FILES = {"index.pck": {h: hash, n: size, z: packed size}, ...}. */
+ * PALOV_FILES = {"index.pck": {h: hash, n: size, z: packed size, x: "gz" or "br"}, ...}. */
 (function () {
   var FILES = window.PALOV_FILES, STORE = "palov-files";
   var realFetch = window.fetch.bind(window);
-  var PIECE = 512 * 1024, LANES = 3, STALL_MS = 8000, TRIES = 8;
+  var PIECE = 512 * 1024, LANES = 4, STALL_MS = 8000, TRIES = 8;
+  var HELP_AFTER = 2500, GOOD_SPEED = 250;   // ms; bytes per ms (2 Mbit/s): slower than this, GitHub helps
   var got = {}, started = false, listeners = [];
 
   function selfUrl(name) { return name + "?h=" + FILES[name].h; }
@@ -32,8 +38,27 @@
 
   // ---------------------------------------------------------------- pieces from two servers
   var servers = [{ base: "f/", bad: 0, busy: 0 }];
-  if (window.PALOV_MIRROR) servers.push({ base: window.PALOV_MIRROR, bad: 0, busy: 0 });
-  var queue = [], flying = [];
+  if (window.PALOV_MIRROR) servers.unshift({ base: window.PALOV_MIRROR, bad: 0, busy: 0 });
+  var queue = [], flying = [], since = 0, came = 0, helping = false, best = 0;
+
+  // Does the first server need help? Asked twice a second while anything is on its way.
+  function watch() {
+    if (!flying.length && !queue.length) { since = 0; return; }
+    var now = Date.now();
+    if (now - since >= HELP_AFTER) {
+      if (came / (now - since) < GOOD_SPEED) helping = true;
+      since = now; came = 0;
+    }
+    pump();
+    setTimeout(watch, 500);
+  }
+  // A piece that crawls while others came quickly (best, bytes per ms): worth asking another server for it. (Asking twice for a piece
+  // that is simply on its way would only waste a slow line.)
+  function crawls(j) {
+    var age = Date.now() - j.at;
+    if (j.done || age < 2000) return false;
+    return j.seen === 0 || j.seen / age < best / 3;
+  }
 
   function pieceFrom(sv, job) {
     var ctl = new AbortController(), timer, tooSlow = false;
@@ -55,7 +80,7 @@
           }
           if (at + q.value.length > out.length) throw new Error("too long");
           out.set(q.value, at); at += q.value.length;
-          if (at > job.seen) { job.tell(at - job.seen); job.seen = at; }
+          if (at > job.seen) { came += at - job.seen; job.tell(at - job.seen); job.seen = at; }
           return next();
         });
       })();
@@ -67,25 +92,28 @@
   }
 
   function pump() {
-    servers.forEach(function (sv) {
+    servers.forEach(function (sv, nr) {
+      if (nr > 0 && !helping && Date.now() >= servers[0].bad) return;
       while (sv.busy < LANES && Date.now() >= sv.bad) {
         var job = queue.shift();
-        if (!job) {   // nothing new to ask for: help with the oldest piece the other server still owes us
-          job = flying.filter(function (j) { return !j.done && j.by.indexOf(sv) < 0; })[0];
+        if (!job) {   // nothing new to ask for
+          job = flying.filter(function (j) { return j.by.indexOf(sv) < 0 && crawls(j); })[0];
           if (!job) return;
         }
         run(sv, job);
       }
     });
+    if (!since && flying.length) { since = Date.now(); came = 0; setTimeout(watch, 500); }
   }
 
   function run(sv, job) {
     sv.busy++;
     job.by.push(sv);
-    if (flying.indexOf(job) < 0) flying.push(job);
+    if (flying.indexOf(job) < 0) { flying.push(job); job.at = Date.now(); }
     pieceFrom(sv, job).then(function (bytes) {
       if (job.done) return;
       job.done = true;
+      best = Math.max(best, bytes.length / Math.max(1, Date.now() - job.at));
       flying.splice(flying.indexOf(job), 1);
       job.stops.forEach(function (c) { c.abort(); });
       job.ok(bytes);
@@ -94,6 +122,7 @@
       job.by.splice(job.by.indexOf(sv), 1);
       console.warn("Palov: " + job.path + " " + sv.base + " " + (e && e.message));
       sv.fails = (sv.fails || 0) + 1;
+      if (sv === servers[0]) helping = true;
       sv.bad = Date.now() + Math.min(8000, 500 * sv.fails);
       setTimeout(pump, sv.bad - Date.now() + 20);
       if (job.by.length) return;   // the other server is still on it
@@ -103,8 +132,40 @@
     }).then(function () { sv.busy--; pump(); });
   }
 
+  // Brotli for browsers that only know gzip: Google's own decoder, 80 KB (tools/web_brotli).
+  var brotliCode = null;
+  function brotli() {
+    if (!brotliCode) {
+      brotliCode = get("unbrotli.wasm").then(function (r) { return r.arrayBuffer(); }).then(function (b) { return WebAssembly.compile(b); });
+    }
+    var x;
+    function run(bytes, out) {
+      for (var at = 0; at < bytes.length; at += 65536) {
+        var c = bytes.subarray(at, at + 65536), n;
+        new Uint8Array(x.memory.buffer).set(c, x.in_at());
+        x.feed(c.length);
+        while ((n = x.unpack()) > 0) out.enqueue(new Uint8Array(x.memory.buffer).slice(x.out_at(), x.out_at() + n));
+        if (n < 0) throw new Error("broken brotli");
+      }
+    }
+    return new TransformStream({
+      start: function () {
+        return brotliCode.then(function (m) {
+          return WebAssembly.instantiate(m, { env: { emscripten_notify_memory_growth: function () {} } });
+        }).then(function (i) {
+          x = i.exports;
+          x._initialize();
+          if (!x.begin()) throw new Error("no memory");
+        });
+      },
+      transform: run,
+      flush: function () { if (!x.finished()) throw new Error("cut short"); x = null; }
+    });
+  }
+
   // The packed file, piece by piece in the right order, unpacked on the way.
   function download(name) {
+    BIG_LEFT[name] = BIG.indexOf(name) >= 0;
     var f = FILES[name], parts = [], loaded = 0;
     if (!window.DecompressionStream || !window.AbortController) return wholeFile(name);
     var pieces = [];
@@ -112,7 +173,7 @@
     pump();
     function piece(from, to) {
       var p = new Promise(function (ok, fail) {
-        queue.push({ path: f.h + "-" + name + ".gz", from: from, to: to, size: f.z, seen: 0, tries: 0, by: [], stops: [],
+        queue[name === "unbrotli.wasm" ? "unshift" : "push"]({ path: f.h + "-" + name + "." + f.x, from: from, to: to, size: f.z, seen: 0, tries: 0, by: [], stops: [],
           ok: ok, fail: fail, tell: function (n) { loaded += n; progress(name, loaded / f.z); } });
       });
       p.catch(function () {});
@@ -122,11 +183,15 @@
     var packed = new ReadableStream({
       pull: function (out) {
         if (i >= pieces.length) { out.close(); return; }
-        return pieces[i].then(function (b) { pieces[i++] = null; out.enqueue(b); });
+        return pieces[i].then(function (b) {
+          pieces[i++] = null;
+          out.enqueue(b);
+          if (i === pieces.length) here(name);
+        });
       }
     });
     var size = 0;
-    var plain = packed.pipeThrough(new DecompressionStream("gzip")).pipeThrough(new TransformStream({
+    var plain = packed.pipeThrough(f.x === "br" ? brotli() : new DecompressionStream("gzip")).pipeThrough(new TransformStream({
       transform: function (c, out) { parts.push(c); size += c.length; out.enqueue(c); },
       flush: function (out) {
         if (size !== f.n) { out.error(new Error("wrong size: " + name)); return; }
@@ -143,6 +208,7 @@
       return r.arrayBuffer();
     }).then(function (b) {
       progress(name, 1);
+      here(name);
       keep(name, [b]);
       return new Response(b, { headers: { "Content-Type": type(name) } });
     });
@@ -163,6 +229,15 @@
     }).catch(function () {});   // storage full or forbidden: it just downloads again next time
   }
 
+  // Everything the menu needs has arrived: now the rest may use the line.
+  var BIG = ["index.js", "index.wasm", "index.pck"], BIG_LEFT = {}, menuHere;
+  var menuCame = new Promise(function (ok) { menuHere = ok; });
+  BIG.forEach(function (n) { BIG_LEFT[n] = true; });
+  function here(name) {
+    BIG_LEFT[name] = false;
+    if (!BIG.some(function (n) { return BIG_LEFT[n]; })) menuHere();
+  }
+
   var pending = {};
   function get(name) {
     if (pending[name]) { var p = pending[name]; delete pending[name]; return p; }
@@ -171,6 +246,7 @@
     }).then(function (hit) {
       if (!hit) return download(name);
       progress(name, 1);
+      here(name);
       return hit;
     });
   }
@@ -182,8 +258,16 @@
     return m && FILES[m[1]] ? get(m[1]) : realFetch(what, opt);
   };
 
-  var BIG = ["index.js", "index.wasm", "index.pck"];
   BIG.forEach(function (n) { pending[n] = get(n); });
+
+  var lateBytes = {};
+  function fetchLate(name) {
+    return get(name).then(function (r) { return r.arrayBuffer(); });
+  }
+  if (FILES["game.pck"]) {   // starts while the engine is still being set up
+    lateBytes["game.pck"] = menuCame.then(function () { return fetchLate("game.pck"); });
+    lateBytes["game.pck"].catch(function () {});
+  }
 
   // ---------------------------------------------------------------- new versions
   function check() {
@@ -242,13 +326,21 @@
       started = true;
       setTimeout(function () { var o = document.getElementById("status"); if (o) o.remove(); }, 5000);   // whatever happens
       worker();
-      // The sounds and the music come after the menu is on the screen (the game asks: sfx.gd).
-      if (!FILES["sounds.pck"]) { window.PalovLoad.sounds = "none"; return; }
-      window.PalovLoad.sounds = "loading";
-      get("sounds.pck").then(function (r) { return r.arrayBuffer(); }).then(function (b) {
-        engine.copyToFS("/tmp/sounds.pck", b);
-        window.PalovLoad.sounds = "ready";
-      }).catch(function () { window.PalovLoad.sounds = "failed"; });
+      // The rest of the game, then the sounds (Game.web_need_game, sfx.gd put them in place).
+      late("game.pck", "game").then(function () { return late("sounds.pck", "sounds"); });
+
+      function late(name, what) {
+        if (!FILES[name]) { window.PalovLoad[what] = "none"; return Promise.resolve(); }
+        var bytes = lateBytes[name] || fetchLate(name);
+        return bytes.then(function (b) {
+          engine.copyToFS("/tmp/" + name, b);
+          window.PalovLoad[what] = "ready";
+        }, function (e) {   // no internet for a moment: the player may still be on the menu, so go on asking
+          console.warn("Palov: " + name + " " + (e && e.message));
+          delete lateBytes[name];
+          return new Promise(function (ok) { setTimeout(ok, 3000); }).then(function () { return late(name, what); });
+        });
+      }
     },
     // The game says which screen it opens; the first call means "drawn", so the picture can go.
     scene: function (name) {
@@ -257,7 +349,9 @@
       if (over) over.remove();
       later();
     },
-    sounds: "none",
+    game: FILES["game.pck"] ? "loading" : "none",
+    sounds: FILES["sounds.pck"] ? "loading" : "none",
+    gameShare: function () { return got["game.pck"] || 0; },
   };
 })();
 </script>
@@ -312,7 +406,7 @@ body { color: white; background: #0d0805; overflow: hidden; touch-action: none; 
 		<script type="application/ld+json">{"@context":"https://schema.org","@type":"VideoGame","name":"Palov","alternateName":["Palov","Plov simulyatori","Симулятор плова"],"url":"https://testoviy02202000-art.github.io/osh/","image":"https://testoviy02202000-art.github.io/osh/cover.png","description":"Qozonda haqiqiy o‘zbek oshini bosqichma-bosqich pishirishni o‘rgatadigan bepul o‘yin: Toshkent to‘y oshi, Samarqand oshi, Qozon kabob, Yilik sho‘rva.","inLanguage":"uz","genre":["Simulation","Cooking"],"gamePlatform":["Web browser","Android"],"operatingSystem":"Android, Web","applicationCategory":"Game","offers":{"@type":"Offer","price":"0","priceCurrency":"UZS"},"author":{"@type":"Person","name":"Odysseus"}}</script>
 		<!-- SEO-END -->
 	<script>/* v0.48: inside a Telegram Mini App: tell Telegram we are ready, full height, no swipe-to-close while stirring */
-(function(){var tg=/tgWebApp/.test(location.hash+location.search)||window.TelegramWebviewProxy;if(!tg)return;var s=document.createElement('script');s.src='https://telegram.org/js/telegram-web-app.js';s.async=true;s.onload=function(){try{var w=Telegram.WebApp;w.ready();w.expand();if(w.disableVerticalSwipes)w.disableVerticalSwipes();if(w.setHeaderColor)w.setHeaderColor('#1a1208');}catch(e){}var t=document.createElement('script');t.src='tg.js?v=0.61.0';document.head.appendChild(t);};document.head.appendChild(s);})();</script>
+(function(){var tg=/tgWebApp/.test(location.hash+location.search)||window.TelegramWebviewProxy;if(!tg)return;var s=document.createElement('script');s.src='https://telegram.org/js/telegram-web-app.js';s.async=true;s.onload=function(){try{var w=Telegram.WebApp;w.ready();w.expand();if(w.disableVerticalSwipes)w.disableVerticalSwipes();if(w.setHeaderColor)w.setHeaderColor('#1a1208');}catch(e){}var t=document.createElement('script');t.src='tg.js?v=0.62.0';document.head.appendChild(t);};document.head.appendChild(s);})();</script>
 	</head>
 	<body>
 		<canvas id="canvas">
@@ -355,7 +449,7 @@ body { color: white; background: #0d0805; overflow: hidden; touch-action: none; 
 		notice.append(t, b);
 	}
 	PalovLoad.engineCode().then(function () {
-		var engine = new Engine({"args": [], "canvasResizePolicy": 2, "executable": "index", "focusCanvas": true, "gdextensionLibs": [], "fileSizes": {"index.pck": 5341492, "index.wasm": 28029242}});
+		var engine = new Engine({"args": [], "canvasResizePolicy": 2, "executable": "index", "focusCanvas": true, "gdextensionLibs": [], "fileSizes": {"index.pck": 1388652, "index.wasm": 22960160}});
 		return engine.startGame().then(function () {
 			PalovLoad.started(engine);
 		});
