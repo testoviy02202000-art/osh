@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="uz">
 	<head>
-		<script>window.PALOV_VERSION="0.62.0";window.PALOV_FILES={"index.js": {"h": "e5dc4368b92d", "n": 243663, "z": 59527, "x": "gz"}, "index.wasm": {"h": "0a171858b517", "n": 22960160, "z": 3891409, "x": "br"}, "index.pck": {"h": "ae1e6effe6d8", "n": 1388652, "z": 1225209, "x": "gz"}, "game.pck": {"h": "875a391b0e3a", "n": 3891932, "z": 3852661, "x": "gz"}, "sounds.pck": {"h": "425d8b738b2c", "n": 4053460, "z": 3667136, "x": "gz"}, "unbrotli.wasm": {"h": "5bc03e432819", "n": 171748, "z": 72429, "x": "gz"}};window.PALOV_MIRROR="https://cdn.jsdelivr.net/gh/testoviy02202000-art/osh@c74a12f651e09f01a72b160f0052bc5ef369c536/f/";
+		<script>window.PALOV_VERSION="0.62.1";window.PALOV_FILES={"index.js": {"h": "e5dc4368b92d", "n": 243663, "z": 59527, "x": "gz"}, "index.wasm": {"h": "0a171858b517", "n": 22960160, "z": 3891409, "x": "br"}, "index.pck": {"h": "7491cbb27e39", "n": 1389164, "z": 1225392, "x": "gz"}, "game.pck": {"h": "99c6c17bca23", "n": 3893468, "z": 3854157, "x": "gz"}, "sounds.pck": {"h": "425d8b738b2c", "n": 4053460, "z": 3667136, "x": "gz"}, "unbrotli.wasm": {"h": "5bc03e432819", "n": 171748, "z": 72429, "x": "gz"}};window.PALOV_MIRROR="https://cdn.jsdelivr.net/gh/testoviy02202000-art/osh@ab49f9b2f526238b1de0bf877c4b3992f2dfad00/f/";
 /* Palov page loader (v0.62). Put inline at the top of <head> by tools/make_web_site.py.
  *
  * Measured from Tashkent (Dec 22-23): jsDelivr fills the player's whole line (8.8 of 9.5 Mbit/s, about what a
@@ -407,7 +407,7 @@ body { color: white; background: #0d0805; overflow: hidden; touch-action: none; 
 		<script type="application/ld+json">{"@context":"https://schema.org","@type":"VideoGame","name":"Palov","alternateName":["Palov","Plov simulyatori","Симулятор плова"],"url":"https://testoviy02202000-art.github.io/osh/","image":"https://testoviy02202000-art.github.io/osh/cover.png","description":"Qozonda haqiqiy o‘zbek oshini bosqichma-bosqich pishirishni o‘rgatadigan bepul o‘yin: Toshkent to‘y oshi, Samarqand oshi, Qozon kabob, Yilik sho‘rva.","inLanguage":"uz","genre":["Simulation","Cooking"],"gamePlatform":["Web browser","Android"],"operatingSystem":"Android, Web","applicationCategory":"Game","offers":{"@type":"Offer","price":"0","priceCurrency":"UZS"},"author":{"@type":"Person","name":"Odysseus"}}</script>
 		<!-- SEO-END -->
 	<script>/* v0.48: inside a Telegram Mini App: tell Telegram we are ready, full height, no swipe-to-close while stirring */
-(function(){var tg=/tgWebApp/.test(location.hash+location.search)||window.TelegramWebviewProxy;if(!tg)return;var s=document.createElement('script');s.src='https://telegram.org/js/telegram-web-app.js';s.async=true;s.onload=function(){try{var w=Telegram.WebApp;w.ready();w.expand();if(w.disableVerticalSwipes)w.disableVerticalSwipes();if(w.setHeaderColor)w.setHeaderColor('#1a1208');}catch(e){}var t=document.createElement('script');t.src='tg.js?v=0.62.0';document.head.appendChild(t);};document.head.appendChild(s);})();</script>
+(function(){var tg=/tgWebApp/.test(location.hash+location.search)||window.TelegramWebviewProxy;if(!tg)return;var s=document.createElement('script');s.src='https://telegram.org/js/telegram-web-app.js';s.async=true;s.onload=function(){try{var w=Telegram.WebApp;w.ready();w.expand();if(w.disableVerticalSwipes)w.disableVerticalSwipes();if(w.setHeaderColor)w.setHeaderColor('#1a1208');}catch(e){}var t=document.createElement('script');t.src='tg.js?v=0.62.1';document.head.appendChild(t);};document.head.appendChild(s);})();</script>
 	</head>
 	<body>
 		<canvas id="canvas">
@@ -450,7 +450,7 @@ body { color: white; background: #0d0805; overflow: hidden; touch-action: none; 
 		notice.append(t, b);
 	}
 	PalovLoad.engineCode().then(function () {
-		var engine = new Engine({"args": [], "canvasResizePolicy": 2, "executable": "index", "focusCanvas": true, "gdextensionLibs": [], "fileSizes": {"index.pck": 1388652, "index.wasm": 22960160}});
+		var engine = new Engine({"args": [], "canvasResizePolicy": 2, "executable": "index", "focusCanvas": true, "gdextensionLibs": [], "fileSizes": {"index.pck": 1389164, "index.wasm": 22960160}});
 		return engine.startGame().then(function () {
 			PalovLoad.started(engine);
 		});
