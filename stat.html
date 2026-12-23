@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Palov statistikasi</title>
+<!-- Opened by /stat in the bot. Holds no numbers itself: the server (server/worker.js "/stats") gives them only to the owner. -->
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root { color-scheme: dark; --bg: #0b141c; --panel: #152733; --line: #24475a; --ink: #fff4df; --soft: #a9b8bf; --new: #d28e05; --back: #338ced; --bar: #338ced; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.4 system-ui, -apple-system, Roboto, sans-serif; }
+main { max-width: 560px; margin: 0 auto; padding: 14px 14px calc(28px + env(safe-area-inset-bottom)); }
+nav { display: flex; gap: 4px; padding: 4px; background: var(--panel); border-radius: 12px; }
+nav button { flex: 1; min-height: 44px; border: 0; border-radius: 9px; background: none; color: var(--soft); font: 600 15px/1 inherit; font-family: inherit; }
+nav button[aria-pressed=true] { background: var(--ink); color: #14212b; }
+section { margin-top: 26px; }
+h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.25; }
+p { margin: 0; color: var(--soft); font-size: 14px; }
+.hero { margin-top: 20px; }
+.hero b { font-size: 52px; line-height: 1; letter-spacing: -.02em; }
+.hero span { font-size: 18px; margin-left: 8px; }
+.key { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 10px; font-size: 15px; }
+.key i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 7px; }
+.days { display: flex; align-items: flex-end; gap: 2px; height: 120px; border-bottom: 1px solid var(--line); }
+.days button { flex: 1; height: 100%; padding: 0 1px; border: 0; background: none; display: flex; flex-direction: column; justify-content: flex-end; gap: 2px; }
+.days button[aria-pressed=true] { background: rgba(255, 244, 223, .09); }
+.days i { display: block; width: 100%; max-width: 24px; margin: 0 auto; }
+.days i:first-child { border-radius: 4px 4px 0 0; }
+.ends { display: flex; justify-content: space-between; font-size: 13px; color: var(--soft); margin-top: 5px; }
+.row { margin-top: 13px; }
+.row:first-of-type { margin-top: 0; }
+.row div { display: flex; justify-content: space-between; gap: 12px; }
+.row em { font-style: normal; font-weight: 650; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.row small { color: var(--soft); font-size: 13px; font-weight: 400; }
+.row u { display: block; height: 8px; margin: 5px 0 2px; background: var(--bar); border-radius: 0 4px 4px 0; min-width: 2px; }
+.row u.zero { background: var(--line); }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+th { text-align: right; font-weight: 400; font-size: 13px; color: var(--soft); padding: 0 0 6px 8px; vertical-align: bottom; }
+td { text-align: right; padding: 9px 0 9px 8px; border-top: 1px solid var(--line); }
+th:first-child, td:first-child { text-align: left; padding-left: 0; }
+#msg { padding: 60px 10px; text-align: center; }
+#msg button { display: block; margin: 16px auto 0; min-height: 44px; padding: 0 22px; border: 0; border-radius: 12px; background: #f6b545; color: #1a0f08; font: 700 16px system-ui, sans-serif; }
+footer { margin-top: 28px; }
+.old { opacity: .45; }
+</style>
+</head>
+<body>
+<main>
+	<nav id="nav" hidden></nav>
+	<div id="msg"><p>Yuklanmoqda…</p></div>
+	<div id="out" hidden></div>
+</main>
+<script>
+(function () {
+	var API = "https://palov-top.testoviy02202000.workers.dev/stats";
+	var tg = window.Telegram && Telegram.WebApp;
+	var PERIODS = { day: "Bugun", week: "Shu hafta", month: "30 kun" };
+	var DISH = { toy_osh: "Toshkent to‘y oshi", samarqand_osh: "Samarqand oshi", qozon_kabob: "Qozon kabob", yilik_shorva: "Yilik sho‘rva" };
+	var DEV = { ios: "iPhone", android: "Android", pc: "Kompyuter" };
+	// Step ids of data/recipes/*.json. An id that is missing here is shown as it is.
+	var STEP = { render_dumba: "Dumbani eritish", remove_cracklings: "Jizzani olish", heat_oil: "Yog‘ni qizdirish", fry_onion: "Piyozni qovurish",
+		sear_lamb: "Go‘shtni qovurish", add_carrot: "Sabzini solish", make_zirvak: "Zirvakka suv quyish", bring_to_boil: "Qaynashini kutish",
+		add_spices: "Ziravor va no‘xat", simmer_zirvak: "Zirvakni qaynatish", simmer_raisins: "Zirvakni yana damlash", lay_cloth: "Oq bez yopish", add_rice: "Guruch solish",
+		boil_off: "Suvini qochirish", steam_first: "Dam", steam_second: "Dam", serve: "Suzish", fry_potato: "Kartoshkani qovurish", take_out_potato: "Kartoshkani olish",
+		drain_oil_meat: "Ortiqcha yog‘ni olish", drain_oil_dim: "Dimlashdan oldin yog‘ni olish", season_layer: "Tuz, ziravor, kartoshka", dimlash: "Dimlash",
+		cold_start: "Ilik va go‘shtni suvga solish", skim_foam: "Ko‘pigini olish", simmer_broth: "Sabzavot solib qaynatish", add_potatoes: "Kartoshka solish" };
+	var MONTH = ["yanvar", "fevral", "mart", "aprel", "may", "iyun", "iyul", "avgust", "sentabr", "oktabr", "noyabr", "dekabr"];
+	var nav = document.getElementById("nav"), out = document.getElementById("out"), msg = document.getElementById("msg");
+	var period = "day", asked = 0;
+
+	// Text always goes in as text, never as HTML.
+	function el(tag, attrs, kids) {
+		var e = document.createElement(tag);
+		for (var k in attrs || {}) if (k === "style") e.style.cssText = attrs[k]; else e.setAttribute(k, attrs[k]);
+		[].concat(kids === undefined ? [] : kids).forEach(function (c) { e.append(c); });
+		return e;
+	}
+	function pct(a, b) { return b ? Math.min(100, Math.round(a / b * 100)) : 0; }
+	function dayText(d) { var p = d.split("-"); return +p[2] + "-" + MONTH[p[1] - 1]; }
+	function section(title) { var s = el("section", {}, el("h2", {}, title)); out.append(s); return s; }
+	function row(name, value, note, share) {
+		return el("div", { class: "row" }, [
+			el("div", {}, [el("span", {}, name), el("em", {}, value)]),
+			share > 0 ? el("u", { style: "width:" + share + "%" }) : el("u", { class: "zero" }),
+			note ? el("small", {}, note) : ""]);
+	}
+
+	function draw(r) {
+		out.textContent = "";
+		var back = r.open - r.fresh;
+		out.append(el("div", { class: "hero" }, [el("b", {}, String(r.open)), el("span", {}, "kishi ochdi"),
+			el("div", { class: "key" }, [
+				el("span", { style: "margin:0;font-size:15px" }, [el("i", { style: "background:var(--new)" }), r.fresh + " yangi"]),
+				el("span", { style: "margin:0;font-size:15px" }, [el("i", { style: "background:var(--back)" }), back + " qaytib kelgan"]),
+				el("span", { style: "margin:0;font-size:15px;color:var(--soft)" }, "jami " + r.visits + " marta ochilgan")])]));
+
+		// ---- 14 days
+		var s = section("Kunlar bo‘yicha"), by = {}, list = [], max = 1;
+		r.days.forEach(function (d) { by[d.day] = d; max = Math.max(max, d.n); });
+		for (var i = 13; i >= 0; i--) {
+			var day = new Date(Date.parse(r.today + "T00:00:00Z") - i * 864e5).toISOString().slice(0, 10);
+			list.push(by[day] || { day: day, n: 0, fresh: 0 });
+		}
+		var told = el("p", { "aria-live": "polite", style: "margin-bottom:8px" }), box = el("div", { class: "days" });
+		function tell(d, b) {
+			told.textContent = dayText(d.day) + ": " + d.n + " kishi, " + d.fresh + " yangi, " + (d.n - d.fresh) + " qaytib kelgan";
+			box.querySelectorAll("button").forEach(function (x) { x.setAttribute("aria-pressed", x === b); });
+		}
+		list.forEach(function (d) {
+			var old = d.n - d.fresh, parts = [];
+			if (d.fresh) parts.push(el("i", { style: "height:" + d.fresh / max * 100 + "px;background:var(--new)" }));
+			if (old) parts.push(el("i", { style: "height:" + old / max * 100 + "px;background:var(--back)" }));
+			var b = el("button", { "aria-label": dayText(d.day) + ", " + d.n + " kishi" }, parts);
+			b.onclick = b.onmouseenter = function () { tell(d, b); };
+			box.append(b);
+		});
+		s.append(told, box, el("div", { class: "ends" }, [el("span", {}, dayText(list[0].day)), el("span", {}, "bugun")]));
+		tell(list[13], box.lastChild);
+		if (!r.open) { section("Bu davrda hali hech kim kirmagan").append(el("p", {}, "Kimdir botdan o‘yinni ochsa, shu yerda ko‘rinadi.")); return; }
+
+		// ---- where they leave
+		s = section("Qayerda chiqib ketishyapti");
+		var steps = [["O‘yinni ochdi", r.open], ["Menyuni ko‘rdi", r.menu], ["Pishirishni boshladi", r.start], ["Tugatdi", r.done]];
+		steps.forEach(function (x, i) {
+			var lost = i ? Math.max(0, steps[i - 1][1] - x[1]) : 0;
+			s.append(row(x[0], x[1] + " · " + pct(x[1], r.open) + "%", lost ? lost + " kishi shu yergacha yetmadi" : "", pct(x[1], r.open)));
+		});
+
+		// ---- dishes
+		s = section("Qaysi taom ko‘p pishirilyapti");
+		var dish = {}, most = 1;
+		r.dishes.forEach(function (d) {
+			var o = dish[d.dish] = dish[d.dish] || { n: 0, done: 0, chef: 0 };
+			o.n += d.n; o.done += d.done; if (d.chef) o.chef += d.n;
+			most = Math.max(most, o.n);
+		});
+		Object.keys(dish).sort(function (a, b) { return dish[b].n - dish[a].n; }).forEach(function (id) {
+			var o = dish[id];
+			s.append(row(DISH[id] || id, o.n + " marta", "O‘rganish " + (o.n - o.chef) + ", Oshpaz " + o.chef + ". Oxirigacha: " + o.done, o.n / most * 100));
+		});
+		if (!r.dishes.length) s.append(el("p", {}, "Bu davrda hali hech kim pishirmagan."));
+
+		// ---- steps
+		s = section("Qaysi qadamda tashlab ketishyapti");
+		r.left.forEach(function (x) {
+			s.append(row(STEP[x.step] || x.step, x.n + " marta", DISH[x.dish] || x.dish, x.n / r.left[0].n * 100));
+		});
+		if (!r.left.length) s.append(el("p", {}, "Hozircha tashlab ketilgan taom yo‘q."));
+
+		// ---- loading
+		s = section("Menyu necha soniyada ochilyapti");
+		function sec(dev, fresh) {
+			var x = r.load.filter(function (l) { return l.dev === dev && l.fresh === fresh; })[0];
+			return x ? (x.ms / 1000).toFixed(1).replace(".", ",") + " s" : "–";
+		}
+		var t = el("table", {}, el("tr", {}, ["Qurilma", "Kishi", "Birinchi marta", "Qayta ochganda"].map(function (h) { return el("th", {}, h); })));
+		["android", "ios", "pc"].forEach(function (d) {
+			var n = (r.devs.filter(function (x) { return x.dev === d; })[0] || { n: 0 }).n;
+			t.append(el("tr", {}, [DEV[d], String(n), sec(d, 1), sec(d, 0)].map(function (c) { return el("td", {}, c); })));
+		});
+		s.append(t, el("p", { style: "margin-top:8px" }, "O‘rtacha odamning vaqti (mediana): yarmi bundan tez, yarmi sekinroq."));
+		var d = new Date();
+		out.append(el("footer", {}, el("p", {}, "Yangilandi " + d.getHours() + ":" + ("0" + d.getMinutes()).slice(-2) + ". Faqat Telegram ichidagi o‘yinchilar, sizning kirishlaringizsiz. Bir soat to‘xtab qolgan taom tashlab ketilgan hisoblanadi.")));
+	}
+
+	function say(text, retry) {
+		msg.textContent = "";
+		msg.append(el("p", {}, text));
+		if (retry) { var b = el("button", {}, "Qayta urinish"); b.onclick = load; msg.append(b); }
+		msg.hidden = false; out.hidden = true;
+	}
+	function load() {
+		var mine = ++asked;
+		out.className = "old";
+		nav.querySelectorAll("button").forEach(function (b) { b.setAttribute("aria-pressed", b.dataset.p === period); });
+		fetch(API, { method: "POST", body: JSON.stringify({ initData: tg.initData, period: period }) }).then(function (r) {
+			if (r.status === 403) return null;
+			if (!r.ok) throw new Error("http " + r.status);
+			return r.json();
+		}).then(function (r) {
+			if (mine !== asked) return;
+			if (!r) { nav.hidden = true; say("Bu sahifani faqat bot egasi ko‘radi. Egasi bo‘lsangiz, botda /stat ni qayta oching."); return; }
+			draw(r);
+			out.className = ""; out.hidden = false; msg.hidden = true; nav.hidden = false;
+		}).catch(function (e) {
+			console.error(e);
+			if (mine === asked) say("Server javob bermadi. Internetni tekshiring.", true);
+		});
+	}
+	Object.keys(PERIODS).forEach(function (p) {
+		var b = el("button", { "data-p": p }, PERIODS[p]);
+		b.onclick = function () { period = p; load(); };
+		nav.append(b);
+	});
+	if (!tg || !tg.initData) { say("Bu sahifa Telegram ichida ochiladi: @PalovUzBot ga /stat yozing."); return; }
+	try { tg.ready(); tg.expand(); tg.setHeaderColor("#0b141c"); tg.setBackgroundColor("#0b141c"); } catch (e) {}
+	load();
+})();
+</script>
+</body>
+</html>

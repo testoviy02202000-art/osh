@@ -104,6 +104,42 @@
   }
   window.addEventListener("online", function () { retries = 0; flush(false); });
 
+  // v0.64: numbers for the owner's /stat page (server/worker.js "/ev"): opened, menu, dish, last step, finished.
+  // Nothing waits for it and nothing is shown if the server is silent. Each message holds the whole visit.
+  var COOK = "palov_cook", AWAY_MS = 30 * 60000;
+  function rid() { return (Date.now().toString(36) + Math.random().toString(36).slice(2) + "00000000").slice(0, 16); }
+  var L = window.PalovLoad || {}, visit = { s: rid(), m: 0, f: 0 }, cook = null;
+  var due = 0, again = 0, hiddenAt = 0;
+  function device() {
+    var p = String(tg.platform || ""), ua = navigator.userAgent;
+    if (p === "ios" || /iPhone|iPad/.test(ua)) return "ios";
+    return /^android/.test(p) || /Android/.test(ua) ? "android" : "pc";
+  }
+  function count() {
+    clearTimeout(due); due = 0;
+    try {
+      fetch(API + "/ev", { method: "POST", keepalive: true, priority: "low", body: JSON.stringify({   // plain text: no extra CORS question
+        initData: tg.initData, s: visit.s, d: device(), v: window.PALOV_VERSION, m: visit.m, f: visit.f, c: cook }) })
+        .then(function (r) { if (r.ok) again = 0; else if (r.status >= 500) throw 0; })
+        .catch(function () { if (!due && again < 3) due = setTimeout(count, 15000 * ++again); });
+    } catch (e) {}
+  }
+  function soon() { if (!due) due = setTimeout(count, 20000); }
+  function sawMenu() {
+    if (visit.m) return false;
+    var t = L.times || {};
+    visit.m = t.menu && !t.away ? t.menu : -1;   // -1 = seen, but the time is not known
+    visit.f = t.came > 1e6 ? 1 : 0;              // the files came from the internet, not from the phone's own store
+    return true;
+  }
+  L.heard = function (name) { if (name === "main_menu" && sawMenu()) count(); };
+  document.addEventListener("visibilitychange", function () {
+    if (document.hidden) { hiddenAt = Date.now(); if (due) count(); return; }
+    if (hiddenAt && Date.now() - hiddenAt > AWAY_MS) { visit = { s: rid(), m: visit.m ? -1 : 0, f: 0 }; count(); }   // Telegram keeps the game open for days
+  });
+  if (L.times && L.times.menu !== undefined) sawMenu();
+  count();
+
   window.PalovAPI = {
     top: function (dish, board, period) { return post("/top", { dish: dish, board: board, period: period || "week" }); },
     invite: function () { haptic("light"); shareLink("Palov: kim eng mazali osh pishiradi? Meni yengib ko‘r!", BOT_LINK); },
@@ -121,6 +157,20 @@
     show: function (dish) {
       loadUI().then(function () { window.PalovTop.show(dish || "toy_osh", "week"); }).catch(function () {});
     },
+    // A dish begins (resumed = "Davom etish": still the same cook), its step, its result screen.
+    cook: function (dish, chef, resumed) {
+      var old = null;
+      if (resumed) try { old = JSON.parse(localStorage.getItem(COOK)); } catch (e) {}
+      cook = old && old.dish === dish && old.chef === chef ? old : { i: rid(), dish: dish, chef: chef, step: "" };
+      try { localStorage.setItem(COOK, JSON.stringify(cook)); } catch (e) {}
+    },
+    step: function (id) {
+      if (!cook || cook.step === id) return;
+      var first = !cook.step;
+      cook.step = id;
+      if (first) count(); else soon();
+    },
+    done: function () { if (cook && !cook.done) { cook.done = 1; count(); } },
     // The bot link opens the game right inside Telegram; the site link threw the friend out to a browser.
     share: function (text) { shareLink(text, BOT_LINK); },
   };
