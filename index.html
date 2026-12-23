@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="uz">
 	<head>
-		<script>window.PALOV_VERSION="0.64.2";window.PALOV_FILES={"index.js": {"h": "e5dc4368b92d", "n": 243663, "z": 59527, "x": "gz"}, "index.wasm": {"h": "0a171858b517", "n": 22960160, "z": 3891409, "x": "br"}, "index.pck": {"h": "fc10b76ac07c", "n": 2040232, "z": 1047031, "x": "br"}, "game.pck": {"h": "0e1dbfbeee63", "n": 1982008, "z": 525277, "x": "br"}, "sounds.pck": {"h": "5e8e04686f51", "n": 2258804, "z": 1963487, "x": "gz"}, "art.pck": {"h": "ac2a0a48695d", "n": 3246316, "z": 3232900, "x": "gz"}, "unbrotli.wasm": {"h": "5bc03e432819", "n": 171748, "z": 72429, "x": "gz"}};window.PALOV_MIRROR="https://cdn.jsdelivr.net/gh/testoviy02202000-art/osh@325ede62012be2f5b5da2b4ace808f369ad11a12/f/";
+		<script>window.PALOV_VERSION="0.65.0";window.PALOV_FILES={"index.js": {"h": "e5dc4368b92d", "n": 243663, "z": 59527, "x": "gz"}, "index.wasm": {"h": "0a171858b517", "n": 22960160, "z": 3891409, "x": "br"}, "index.pck": {"h": "a2696c1ef272", "n": 1957672, "z": 964056, "x": "br"}, "game.pck": {"h": "5ac378adcf36", "n": 1982008, "z": 526198, "x": "br"}, "sounds.pck": {"h": "5e8e04686f51", "n": 2258804, "z": 1963487, "x": "gz"}, "art.pck": {"h": "ac2a0a48695d", "n": 3246316, "z": 3232900, "x": "gz"}, "unbrotli.wasm": {"h": "5bc03e432819", "n": 171748, "z": 72429, "x": "gz"}};window.PALOV_MIRROR="https://cdn.jsdelivr.net/gh/testoviy02202000-art/osh@dbb1aa3a17a1c71b3b01b76b65e434071a1c0e99/f/";
 /* Palov page loader (v0.62). Put inline at the top of <head> by tools/make_web_site.py.
  *
  * Measured from Tashkent (Dec 22-23): jsDelivr fills the player's whole line (8.8 of 9.5 Mbit/s, about what a
@@ -453,21 +453,29 @@ document.addEventListener('visibilitychange',function(){if(!document.hidden)unlo
 		<meta property="og:description" content="Toshkent to‘y oshi, Samarqand oshi, Qozon kabob va Yilik sho‘rva — brauzerda o‘ynaladi.">
 		<meta property="og:type" content="website">
 		<meta property="og:image" content="https://testoviy02202000-art.github.io/osh/cover.png">
-		<meta name="theme-color" content="#a3232b">
+		<meta name="theme-color" content="#e8e0d1">
 		<style>
 html, body, #canvas { margin: 0; padding: 0; border: 0; }
 body { color: white; background: #0d0805; overflow: hidden; touch-action: none; }
 #canvas { display: block; }
 #canvas:focus { outline: none; }
-/* The loader: carved arch + ribbon. The same picture as the game's own curtains, so nothing jumps. */
-#status { position: absolute; inset: 0; background: #0d0805 url(boot.webp?h=5e1683edb9ae) center / cover no-repeat; }
-@media (min-aspect-ratio: 9/11) { #status { background-size: auto 130vh; } }
-#boot-logo { position: absolute; left: 50%; top: 88.5%; width: min(62vw, 36vh); transform: translate(-50%, -50%); }
-#status-progress { -webkit-appearance: none; appearance: none; position: absolute; bottom: 3.2%; left: 50%;
-	transform: translateX(-50%); width: min(62vw, 36vh); height: 16px; box-sizing: content-box; border: 2px solid #f6b545; background: #1a0f08; overflow: hidden; }
-#status-progress::-webkit-progress-bar { background: #1a0f08; }
-#status-progress::-webkit-progress-value { background: #a3232b url(boot-ikat.webp?h=e119958213b7) left center / auto 100%; }
-#status-progress::-moz-progress-bar { background: #a3232b url(boot-ikat.webp?h=e119958213b7) left center / auto 100%; }
+/* The loader: osh heaps up on a lagan. The same picture and the same places as scripts/ui/opening_view.gd, so nothing jumps. */
+#status { position: absolute; inset: 0; overflow: hidden; container-type: size; background: #e8e0d1 url(boot-linen.webp?h=331c736f51ff) center / cover no-repeat;
+	--plate: min(88.5vw, 44vh); --plate: min(88.5cqw, 44cqh); --word: min(71.8vw, 36vh); --word: min(71.8cqw, 36cqh); --bar: min(38.5vw, 18vh); --bar: min(38.5cqw, 18cqh); }
+#boot-logo { position: absolute; left: 50%; top: 19.5%; width: var(--word); transform: translate(-50%, -50%); }
+#boot-lagan, #boot-osh { position: absolute; left: 50%; top: 53.3%; transform: translate(-50%, -50%); }
+#boot-lagan { width: calc(var(--plate) / .875); }
+#boot-osh { width: calc(var(--plate) * .71884); }
+/* steam goes on moving while the phone is busy starting the engine */
+.boot-steam { position: absolute; left: 50%; top: 53.3%; width: calc(var(--plate) * .3); height: calc(var(--plate) * .62); margin: calc(var(--plate) * -.55) 0 0 calc(var(--plate) * -.2);
+	background: radial-gradient(closest-side, rgba(255,255,255,.5), rgba(255,255,255,.18) 55%, rgba(255,255,255,0)); opacity: 0; animation: boot-steam 3.6s linear infinite; }
+.boot-steam + .boot-steam { margin-left: calc(var(--plate) * -.06); animation-delay: -1.8s; }
+@keyframes boot-steam { 0% { opacity: 0; transform: translate(0, 32%) scale(.6, .7); } 35% { opacity: .85; } 100% { opacity: 0; transform: translate(14%, -34%) scale(1.25, 1.2); } }
+#status-progress { -webkit-appearance: none; appearance: none; position: absolute; top: 82.3%; left: 50%; transform: translate(-50%, -50%);
+	width: var(--bar); height: clamp(4px, .6vh, 8px); border: 0; border-radius: 9px; background: rgba(22,58,122,.18); overflow: hidden; }
+#status-progress::-webkit-progress-bar { background: transparent; }
+#status-progress::-webkit-progress-value { background: #eaac42; border-radius: 9px; }
+#status-progress::-moz-progress-bar { background: #eaac42; border-radius: 9px; }
 #status-notice { display: none; position: absolute; left: 2rem; right: 2rem; top: 50%; transform: translateY(-50%); padding: 1.2rem;
 	border: 1px solid #b8862f; border-radius: 14px; background: #2a1a10; color: #fff4dc; font: 600 17px/1.4 system-ui, sans-serif; text-align: center; }
 #status-notice button { display: block; margin: 16px auto 0; padding: 14px 26px; border: 0; border-radius: 12px; background: #f6b545; color: #1a0f08; font: 700 17px system-ui, sans-serif; }
@@ -489,7 +497,7 @@ body { color: white; background: #0d0805; overflow: hidden; touch-action: none; 
 		<script type="application/ld+json">{"@context":"https://schema.org","@type":"VideoGame","name":"Palov","alternateName":["Palov","Plov simulyatori","Симулятор плова"],"url":"https://testoviy02202000-art.github.io/osh/","image":"https://testoviy02202000-art.github.io/osh/cover.png","description":"Qozonda haqiqiy o‘zbek oshini bosqichma-bosqich pishirishni o‘rgatadigan bepul o‘yin: Toshkent to‘y oshi, Samarqand oshi, Qozon kabob, Yilik sho‘rva.","inLanguage":"uz","genre":["Simulation","Cooking"],"gamePlatform":["Web browser","Android"],"operatingSystem":"Android, Web","applicationCategory":"Game","offers":{"@type":"Offer","price":"0","priceCurrency":"UZS"},"author":{"@type":"Person","name":"Odysseus"}}</script>
 		<!-- SEO-END -->
 	<script>/* v0.48: inside a Telegram Mini App: tell Telegram we are ready, full height, no swipe-to-close while stirring */
-(function(){var tg=/tgWebApp/.test(location.hash+location.search)||window.TelegramWebviewProxy;if(!tg)return;var s=document.createElement('script');s.src='https://telegram.org/js/telegram-web-app.js';s.async=true;s.onload=function(){try{var w=Telegram.WebApp;w.ready();w.expand();if(w.disableVerticalSwipes)w.disableVerticalSwipes();if(w.setHeaderColor)w.setHeaderColor('#1a1208');}catch(e){}var t=document.createElement('script');t.src='tg.js?v=0.64.2';document.head.appendChild(t);};document.head.appendChild(s);})();</script>
+(function(){var tg=/tgWebApp/.test(location.hash+location.search)||window.TelegramWebviewProxy;if(!tg)return;var s=document.createElement('script');s.src='https://telegram.org/js/telegram-web-app.js';s.async=true;s.onload=function(){try{var w=Telegram.WebApp;w.ready();w.expand();if(w.disableVerticalSwipes)w.disableVerticalSwipes();if(w.setHeaderColor)w.setHeaderColor('#1a1208');}catch(e){}var t=document.createElement('script');t.src='tg.js?v=0.65.0';document.head.appendChild(t);};document.head.appendChild(s);})();</script>
 	</head>
 	<body>
 		<canvas id="canvas">
@@ -503,7 +511,10 @@ body { color: white; background: #0d0805; overflow: hidden; touch-action: none; 
 		</noscript>
 
 		<div id="status">
-			<img id="boot-logo" src="boot-logo.webp?h=293472eb525c" alt="Palov">
+			<img id="boot-lagan" src="boot-lagan.webp?h=c19c011b1baa" alt="">
+			<canvas id="boot-osh" width="440" height="440"></canvas>
+			<i class="boot-steam"></i><i class="boot-steam"></i>
+			<img id="boot-logo" src="boot-logo.webp?h=2e431b074d01" alt="Palov">
 			<progress id="status-progress"></progress>
 			<div id="status-notice"></div>
 		</div>
@@ -516,7 +527,45 @@ body { color: white; background: #0d0805; overflow: hidden; touch-action: none; 
 	bar.max = 1;
 	bar.value = 0;
 	bar.style.display = 'block';
-	PalovLoad.onProgress(function (f) { bar.value = f; });
+	PalovLoad.onProgress(function (f) { bar.value = f; heap(f); });
+
+	// The heap of osh: the same sums as in assets/shaders/osh_heap.gdshader. The picture holds the photo's middle
+	// (800 x 800 photo pixels) and, beside it, how ragged the heap's edge is.
+	var N = 440, STEP = 800 / N, HEAP = 330, pic = new Image(), osh = null, shown = -1, asked = 0;
+	pic.onload = function () {
+		try {
+			var g = document.getElementById('boot-osh').getContext('2d'), c = document.createElement('canvas');
+			c.width = 2 * N; c.height = N;
+			var k = c.getContext('2d', { willReadFrequently: true });
+			k.drawImage(pic, 0, 0);
+			var src = k.getImageData(0, 0, N, N), edge = k.getImageData(N, 0, N, N).data, s = src.data, far = new Float32Array(N * N);
+			for (var i = 0, q = 0; q < N * N; q++, i += 4) {
+				var x = (q % N + .5) * STEP - 400, y = ((q / N | 0) + .5) * STEP - 400;
+				far[q] = Math.sqrt(x * x + y * y) + (edge[i] / 255 - .5) * 100 - ((s[i] + s[i + 1]) / 510 - .55) * 46;
+			}
+			osh = { g: g, s: s, far: far, out: g.createImageData(N, N) };
+			heap(asked);
+		} catch (e) { console.warn(e); }   // only a decoration
+	};
+	pic.src = 'boot-osh.webp?h=b565fa84e514';
+	function heap(f) {
+		asked = f;
+		if (!osh || Math.abs(f - shown) < .01 && f < 1 || f === shown) return;
+		shown = f;
+		var R = HEAP * Math.sqrt(f), s = osh.s, o = osh.out.data, far = osh.far;
+		if (R < 4) return;
+		for (var q = 0, i = 0; q < N * N; q++, i += 4) {
+			var r = far[q];
+			if (r > R + 60) { o[i + 3] = 0; continue; }
+			var x = (q % N + .5) * STEP - 400, y = ((q / N | 0) + .5) * STEP - 400;
+			var a = Math.max(0, Math.min(1, (R + 3 - r) / 5)), n = Math.min(Math.max(r, 0) / R, 1);
+			var l = 1 - (x * .35 + y * .6) / R * .22 * n - .38 * n * n * n * n * n + .06;
+			var dx = x - 9, dy = y - 15, sh = a < 1 ? .42 * Math.max(0, Math.min(1, (R + 16 - Math.sqrt(dx * dx + dy * dy)) / 40)) : 0;
+			var all = a + sh * (1 - a), m = all > 0 ? l * a / all : 0;
+			o[i] = s[i] * m; o[i + 1] = s[i + 1] * m; o[i + 2] = s[i + 2] * m; o[i + 3] = all * 255;
+		}
+		osh.g.putImageData(osh.out, 0, 0);
+	}
 	function failed(err) {
 		console.error(err);
 		if (!over.isConnected) return;
@@ -532,7 +581,7 @@ body { color: white; background: #0d0805; overflow: hidden; touch-action: none; 
 		notice.append(t, b);
 	}
 	PalovLoad.engineCode().then(function () {
-		var engine = new Engine({"args": [], "canvasResizePolicy": 2, "executable": "index", "focusCanvas": true, "gdextensionLibs": [], "fileSizes": {"index.pck": 2040232, "index.wasm": 22960160}});
+		var engine = new Engine({"args": [], "canvasResizePolicy": 2, "executable": "index", "focusCanvas": true, "gdextensionLibs": [], "fileSizes": {"index.pck": 1957672, "index.wasm": 22960160}});
 		return engine.startGame().then(function () {
 			PalovLoad.started(engine);
 		});
