@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="uz">
 	<head>
-		<script>window.PALOV_VERSION="0.62.1";window.PALOV_FILES={"index.js": {"h": "e5dc4368b92d", "n": 243663, "z": 59527, "x": "gz"}, "index.wasm": {"h": "0a171858b517", "n": 22960160, "z": 3891409, "x": "br"}, "index.pck": {"h": "7491cbb27e39", "n": 1389164, "z": 1225392, "x": "gz"}, "game.pck": {"h": "99c6c17bca23", "n": 3893468, "z": 3854157, "x": "gz"}, "sounds.pck": {"h": "425d8b738b2c", "n": 4053460, "z": 3667136, "x": "gz"}, "unbrotli.wasm": {"h": "5bc03e432819", "n": 171748, "z": 72429, "x": "gz"}};window.PALOV_MIRROR="https://cdn.jsdelivr.net/gh/testoviy02202000-art/osh@ab49f9b2f526238b1de0bf877c4b3992f2dfad00/f/";
+		<script>window.PALOV_VERSION="0.62.2";window.PALOV_FILES={"index.js": {"h": "e5dc4368b92d", "n": 243663, "z": 59527, "x": "gz"}, "index.wasm": {"h": "0a171858b517", "n": 22960160, "z": 3891409, "x": "br"}, "index.pck": {"h": "4cf73fc29b2c", "n": 1581512, "z": 1408153, "x": "gz"}, "game.pck": {"h": "9f57628a7853", "n": 3818912, "z": 3783600, "x": "gz"}, "sounds.pck": {"h": "425d8b738b2c", "n": 4053460, "z": 3667136, "x": "gz"}, "unbrotli.wasm": {"h": "5bc03e432819", "n": 171748, "z": 72429, "x": "gz"}};window.PALOV_MIRROR="https://cdn.jsdelivr.net/gh/testoviy02202000-art/osh@cdea2e9a7c41f44afcbe52a5c5525bac9059a868/f/";
 /* Palov page loader (v0.62). Put inline at the top of <head> by tools/make_web_site.py.
  *
  * Measured from Tashkent (Dec 22-23): jsDelivr fills the player's whole line (8.8 of 9.5 Mbit/s, about what a
@@ -22,6 +22,30 @@
   var PIECE = 512 * 1024, LANES = 4, STALL_MS = 8000, TRIES = 8;
   var HELP_AFTER = 2500, GOOD_SPEED = 250;   // ms; bytes per ms (2 Mbit/s): slower than this, GitHub helps
   var got = {}, started = false, listeners = [];
+
+  // Where the time goes on this very phone, in ms since the page was asked for (kept on the device only;
+  // shown by ?vaqt or t.me/PalovUzBot/play?startapp=vaqt, see timesPanel below).
+  var T = { v: window.PALOV_VERSION, day: Date.now(), cached: 0, came: 0, fails: 0 };
+  function mark(k) { if (T[k] === undefined) { T[k] = Math.round(performance.now()); saveTimes(); } }
+  function saveTimes() {
+    if (T.menu === undefined) return;
+    try {
+      var l = JSON.parse(localStorage.getItem("palov_times") || "[]").filter(function (o) { return o.day !== T.day; });
+      l.push(T);
+      localStorage.setItem("palov_times", JSON.stringify(l.slice(-4)));
+    } catch (e) {}
+    if (T.draw) T.draw();
+  }
+  mark("page");
+  ["instantiateStreaming", "instantiate"].forEach(function (n) {
+    var real = WebAssembly[n];
+    if (!real) return;
+    WebAssembly[n] = function (what) {
+      var p = real.apply(WebAssembly, arguments);
+      if (n === "instantiateStreaming" || (what && what.byteLength > 1e6)) p.then(function () { mark("engine"); }, function () {});
+      return p;
+    };
+  });
 
   function selfUrl(name) { return name + "?h=" + FILES[name].h; }
   function type(name) {
@@ -80,7 +104,7 @@
           }
           if (at + q.value.length > out.length) throw new Error("too long");
           out.set(q.value, at); at += q.value.length;
-          if (at > job.seen) { came += at - job.seen; job.tell(at - job.seen); job.seen = at; }
+          if (at > job.seen) { came += at - job.seen; T.came += at - job.seen; job.tell(at - job.seen); job.seen = at; }
           return next();
         });
       })();
@@ -121,7 +145,7 @@
       if (job.done) return;
       job.by.splice(job.by.indexOf(sv), 1);
       console.warn("Palov: " + job.path + " " + sv.base + " " + (e && e.message));
-      sv.fails = (sv.fails || 0) + 1;
+      sv.fails = (sv.fails || 0) + 1; T.fails++;
       if (sv === servers[0]) helping = true;
       sv.bad = Date.now() + Math.min(8000, 500 * sv.fails);
       setTimeout(pump, sv.bad - Date.now() + 20);
@@ -235,6 +259,7 @@
   var menuCame = new Promise(function (ok) { menuHere = ok; });
   BIG.forEach(function (n) { BIG_LEFT[n] = true; });
   function here(name) {
+    mark(name);
     BIG_LEFT[name] = false;
     if (!BIG.some(function (n) { return BIG_LEFT[n]; })) menuHere();
   }
@@ -247,6 +272,7 @@
     }).then(function (hit) {
       if (!hit) return download(name);
       progress(name, 1);
+      T.cached++;
       here(name);
       return hit;
     });
@@ -334,6 +360,7 @@
         if (!FILES[name]) { window.PalovLoad[what] = "none"; return Promise.resolve(); }
         var bytes = lateBytes[name] || fetchLate(name);
         return bytes.then(function (b) {
+          mark(what);
           engine.copyToFS("/tmp/" + name, b);
           window.PalovLoad[what] = "ready";
         }, function (e) {   // no internet for a moment: the player may still be on the menu, so go on asking
@@ -346,14 +373,57 @@
     // The game says which screen it opens; the first call means "drawn", so the picture can go.
     scene: function (name) {
       window.PALOV_SCENE = name;
+      mark(name === "main_menu" ? "menu" : "tap_" + name);
       var over = document.getElementById("status");
       if (over) over.remove();
       later();
     },
+    // The screen opened by scene(name) is really on the glass now.
+    shown: function (name) { mark("see_" + name); },
     game: FILES["game.pck"] ? "loading" : "none",
     sounds: FILES["sounds.pck"] ? "loading" : "none",
     gameShare: function () { return got["game.pck"] || 0; },
   };
+
+  // ---------------------------------------------------------------- the time panel (only when asked for)
+  function timesPanel() {
+    var box = document.createElement("div"), text = document.createElement("div"), off = document.createElement("button");
+    box.style.cssText = "position:fixed;left:8px;right:8px;top:88px;z-index:99999;padding:10px 12px;border-radius:12px;background:rgba(10,16,24,.92);color:#fff4dc;font:600 13px/1.45 system-ui,sans-serif;white-space:pre-line;pointer-events:none";
+    off.textContent = "Yopish";
+    off.style.cssText = "position:absolute;right:8px;top:8px;padding:10px 14px;border:0;border-radius:9px;background:#f6b545;color:#1a0f08;font:700 13px system-ui,sans-serif;pointer-events:auto";
+    off.onclick = function () { delete T.draw; box.remove(); };
+    box.append(text, off);
+    document.body.appendChild(box);
+    function s(ms) { return ms === undefined ? "…" : (ms / 1000).toFixed(1) + " s"; }
+    function files(o) { return Math.max(o["index.js"] || 0, o["index.wasm"] || 0, o["index.pck"] || 0); }
+    var c = navigator.connection || {}, model = (/Android[^;]*;\s*([^;)]+)/.exec(navigator.userAgent) || [])[1] || "";
+    var chrome = (/Chrome\/(\d+)/.exec(navigator.userAgent) || [])[1] || "?";
+    T.draw = function () {
+      var old = [];
+      try { old = JSON.parse(localStorage.getItem("palov_times") || "[]").filter(function (o) { return o.day !== T.day; }); } catch (e) {}
+      text.textContent = [
+        "Palov " + T.v + " · yuklash vaqti",
+        "Sahifa keldi: " + s(T.page),
+        "Fayllar keldi: " + s(files(T)) + " (" + (T.came / 1e6).toFixed(1) + " MB, xotiradan " + T.cached + " ta, uzilish " + T.fails + ")",
+        "Dvigatel tayyor: " + s(T.engine),
+        "MENYU: " + s(T.menu),
+        "O‘yin fayllari: " + s(T.game) + ", ovozlar: " + s(T.sounds),
+        "Boshlash bosilgach: " + (T.see_dish_select ? s(T.see_dish_select - T.tap_dish_select) : "…"),
+        "Oshxona ochilishi: " + (T.see_kitchen ? s(T.see_kitchen - T.tap_kitchen) : "…"),
+        [model, "Chrome " + chrome, navigator.hardwareConcurrency + " yadro", (navigator.deviceMemory || "?") + " GB", (c.type || "") + " " + (c.effectiveType || "") + " " + (c.downlink || "?") + " Mbit/s"].join(" · ")
+      ].concat(old.map(function (o) {
+        return "Oldingi: menyu " + s(o.menu) + ", fayllar " + s(files(o)) + ", " + (o.came / 1e6).toFixed(1) + " MB (" + o.v + ")";
+      })).join("\n");
+    };
+    T.draw();
+  }
+  if (/[?&#=]vaqt\b/.test(decodeURIComponent(location.href.replace(/%(?![0-9a-f]{2})/gi, "")))) {
+    var ask = setInterval(function () {
+      if (T.menu === undefined || !document.body) return;
+      clearInterval(ask);
+      timesPanel();
+    }, 200);
+  }
 })();
 </script>
 		<script src="audio-unlock.js?v=54"></script>
@@ -407,7 +477,7 @@ body { color: white; background: #0d0805; overflow: hidden; touch-action: none; 
 		<script type="application/ld+json">{"@context":"https://schema.org","@type":"VideoGame","name":"Palov","alternateName":["Palov","Plov simulyatori","Симулятор плова"],"url":"https://testoviy02202000-art.github.io/osh/","image":"https://testoviy02202000-art.github.io/osh/cover.png","description":"Qozonda haqiqiy o‘zbek oshini bosqichma-bosqich pishirishni o‘rgatadigan bepul o‘yin: Toshkent to‘y oshi, Samarqand oshi, Qozon kabob, Yilik sho‘rva.","inLanguage":"uz","genre":["Simulation","Cooking"],"gamePlatform":["Web browser","Android"],"operatingSystem":"Android, Web","applicationCategory":"Game","offers":{"@type":"Offer","price":"0","priceCurrency":"UZS"},"author":{"@type":"Person","name":"Odysseus"}}</script>
 		<!-- SEO-END -->
 	<script>/* v0.48: inside a Telegram Mini App: tell Telegram we are ready, full height, no swipe-to-close while stirring */
-(function(){var tg=/tgWebApp/.test(location.hash+location.search)||window.TelegramWebviewProxy;if(!tg)return;var s=document.createElement('script');s.src='https://telegram.org/js/telegram-web-app.js';s.async=true;s.onload=function(){try{var w=Telegram.WebApp;w.ready();w.expand();if(w.disableVerticalSwipes)w.disableVerticalSwipes();if(w.setHeaderColor)w.setHeaderColor('#1a1208');}catch(e){}var t=document.createElement('script');t.src='tg.js?v=0.62.1';document.head.appendChild(t);};document.head.appendChild(s);})();</script>
+(function(){var tg=/tgWebApp/.test(location.hash+location.search)||window.TelegramWebviewProxy;if(!tg)return;var s=document.createElement('script');s.src='https://telegram.org/js/telegram-web-app.js';s.async=true;s.onload=function(){try{var w=Telegram.WebApp;w.ready();w.expand();if(w.disableVerticalSwipes)w.disableVerticalSwipes();if(w.setHeaderColor)w.setHeaderColor('#1a1208');}catch(e){}var t=document.createElement('script');t.src='tg.js?v=0.62.2';document.head.appendChild(t);};document.head.appendChild(s);})();</script>
 	</head>
 	<body>
 		<canvas id="canvas">
@@ -450,7 +520,7 @@ body { color: white; background: #0d0805; overflow: hidden; touch-action: none; 
 		notice.append(t, b);
 	}
 	PalovLoad.engineCode().then(function () {
-		var engine = new Engine({"args": [], "canvasResizePolicy": 2, "executable": "index", "focusCanvas": true, "gdextensionLibs": [], "fileSizes": {"index.pck": 1389164, "index.wasm": 22960160}});
+		var engine = new Engine({"args": [], "canvasResizePolicy": 2, "executable": "index", "focusCanvas": true, "gdextensionLibs": [], "fileSizes": {"index.pck": 1581512, "index.wasm": 22960160}});
 		return engine.startGame().then(function () {
 			PalovLoad.started(engine);
 		});
