@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="uz">
 	<head>
-		<script>window.PALOV_VERSION="0.62.2";window.PALOV_FILES={"index.js": {"h": "e5dc4368b92d", "n": 243663, "z": 59527, "x": "gz"}, "index.wasm": {"h": "0a171858b517", "n": 22960160, "z": 3891409, "x": "br"}, "index.pck": {"h": "4cf73fc29b2c", "n": 1581512, "z": 1408153, "x": "gz"}, "game.pck": {"h": "9f57628a7853", "n": 3818912, "z": 3783600, "x": "gz"}, "sounds.pck": {"h": "425d8b738b2c", "n": 4053460, "z": 3667136, "x": "gz"}, "unbrotli.wasm": {"h": "5bc03e432819", "n": 171748, "z": 72429, "x": "gz"}};window.PALOV_MIRROR="https://cdn.jsdelivr.net/gh/testoviy02202000-art/osh@cdea2e9a7c41f44afcbe52a5c5525bac9059a868/f/";
+		<script>window.PALOV_VERSION="0.63.0";window.PALOV_FILES={"index.js": {"h": "e5dc4368b92d", "n": 243663, "z": 59527, "x": "gz"}, "index.wasm": {"h": "0a171858b517", "n": 22960160, "z": 3891409, "x": "br"}, "index.pck": {"h": "1810b121eb62", "n": 2091528, "z": 1090709, "x": "br"}, "game.pck": {"h": "5fb556edcb27", "n": 1981464, "z": 524585, "x": "br"}, "sounds.pck": {"h": "425d8b738b2c", "n": 4053460, "z": 3667136, "x": "gz"}, "art.pck": {"h": "320298f15b44", "n": 3073420, "z": 3060023, "x": "gz"}, "unbrotli.wasm": {"h": "5bc03e432819", "n": 171748, "z": 72429, "x": "gz"}};window.PALOV_MIRROR="https://cdn.jsdelivr.net/gh/testoviy02202000-art/osh@26a8db1b4e716373f5cb0f0f99275a33fc030948/f/";
 /* Palov page loader (v0.62). Put inline at the top of <head> by tools/make_web_site.py.
  *
  * Measured from Tashkent (Dec 22-23): jsDelivr fills the player's whole line (8.8 of 9.5 Mbit/s, about what a
@@ -354,7 +354,14 @@
       setTimeout(function () { var o = document.getElementById("status"); if (o) o.remove(); }, 5000);   // whatever happens
       worker();
       // The rest of the game, then the sounds (Game.web_need_game, sfx.gd put them in place).
-      late("game.pck", "game").then(function () { return late("sounds.pck", "sounds"); });
+      late("game.pck", "game").then(function () { return late("sounds.pck", "sounds"); }).then(wantArt);
+
+      var artComes = null;
+      function wantArt() { return artComes = artComes || late("art.pck", "art"); }
+      window.PalovLoad.want = function (what) {   // the serving screen is waiting: no more queueing behind the sounds
+        if (what === "art" && window.PalovLoad.game === "ready") wantArt();
+        return window.PalovLoad[what];
+      };
 
       function late(name, what) {
         if (!FILES[name]) { window.PalovLoad[what] = "none"; return Promise.resolve(); }
@@ -382,7 +389,9 @@
     shown: function (name) { mark("see_" + name); },
     game: FILES["game.pck"] ? "loading" : "none",
     sounds: FILES["sounds.pck"] ? "loading" : "none",
-    gameShare: function () { return got["game.pck"] || 0; },
+    art: FILES["art.pck"] ? "loading" : "none",
+    want: function (what) { return window.PalovLoad[what]; },
+    share: function (name) { return got[name] || 0; },
   };
 
   // ---------------------------------------------------------------- the time panel (only when asked for)
@@ -477,7 +486,7 @@ body { color: white; background: #0d0805; overflow: hidden; touch-action: none; 
 		<script type="application/ld+json">{"@context":"https://schema.org","@type":"VideoGame","name":"Palov","alternateName":["Palov","Plov simulyatori","Симулятор плова"],"url":"https://testoviy02202000-art.github.io/osh/","image":"https://testoviy02202000-art.github.io/osh/cover.png","description":"Qozonda haqiqiy o‘zbek oshini bosqichma-bosqich pishirishni o‘rgatadigan bepul o‘yin: Toshkent to‘y oshi, Samarqand oshi, Qozon kabob, Yilik sho‘rva.","inLanguage":"uz","genre":["Simulation","Cooking"],"gamePlatform":["Web browser","Android"],"operatingSystem":"Android, Web","applicationCategory":"Game","offers":{"@type":"Offer","price":"0","priceCurrency":"UZS"},"author":{"@type":"Person","name":"Odysseus"}}</script>
 		<!-- SEO-END -->
 	<script>/* v0.48: inside a Telegram Mini App: tell Telegram we are ready, full height, no swipe-to-close while stirring */
-(function(){var tg=/tgWebApp/.test(location.hash+location.search)||window.TelegramWebviewProxy;if(!tg)return;var s=document.createElement('script');s.src='https://telegram.org/js/telegram-web-app.js';s.async=true;s.onload=function(){try{var w=Telegram.WebApp;w.ready();w.expand();if(w.disableVerticalSwipes)w.disableVerticalSwipes();if(w.setHeaderColor)w.setHeaderColor('#1a1208');}catch(e){}var t=document.createElement('script');t.src='tg.js?v=0.62.2';document.head.appendChild(t);};document.head.appendChild(s);})();</script>
+(function(){var tg=/tgWebApp/.test(location.hash+location.search)||window.TelegramWebviewProxy;if(!tg)return;var s=document.createElement('script');s.src='https://telegram.org/js/telegram-web-app.js';s.async=true;s.onload=function(){try{var w=Telegram.WebApp;w.ready();w.expand();if(w.disableVerticalSwipes)w.disableVerticalSwipes();if(w.setHeaderColor)w.setHeaderColor('#1a1208');}catch(e){}var t=document.createElement('script');t.src='tg.js?v=0.63.0';document.head.appendChild(t);};document.head.appendChild(s);})();</script>
 	</head>
 	<body>
 		<canvas id="canvas">
@@ -520,7 +529,7 @@ body { color: white; background: #0d0805; overflow: hidden; touch-action: none; 
 		notice.append(t, b);
 	}
 	PalovLoad.engineCode().then(function () {
-		var engine = new Engine({"args": [], "canvasResizePolicy": 2, "executable": "index", "focusCanvas": true, "gdextensionLibs": [], "fileSizes": {"index.pck": 1581512, "index.wasm": 22960160}});
+		var engine = new Engine({"args": [], "canvasResizePolicy": 2, "executable": "index", "focusCanvas": true, "gdextensionLibs": [], "fileSizes": {"index.pck": 2091528, "index.wasm": 22960160}});
 		return engine.startGame().then(function () {
 			PalovLoad.started(engine);
 		});
