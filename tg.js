@@ -72,7 +72,9 @@
   var DISH = { toy_osh: "Toshkent to‘y oshi", samarqand_osh: "Samarqand oshi", qozon_kabob: "Qozon kabob", yilik_shorva: "Yilik sho‘rva" };
   var rival = /^b_([a-z_]+)_(\d{1,3})$/.exec((tg.initDataUnsafe && tg.initDataUnsafe.start_param) || "");
   rival = rival && DISH[rival[1]] && +rival[2] <= 100 ? { dish: rival[1], score: +rival[2] } : null;
+  var greeted = false;
   function greetRival() {
+    greeted = true;
     if (rival) note("Do‘stingiz natijasi: " + DISH[rival.dish] + ", " + rival.score + "%. Oshpaz rejimida pishirsangiz, ikkalasi solishtiriladi.");
   }
   function versusRival(dish, score) {
@@ -146,7 +148,7 @@
     if (visit.m) return false;
     var t = L.times || {};
     visit.m = t.menu && !t.away ? t.menu : -1;   // -1 = seen, but the time is not known
-    greetRival();
+    if (!greeted) greetRival();
     visit.f = t.came > 1e6 ? 1 : 0;              // the files came from the internet, not from the phone's own store
     return true;
   }
@@ -155,6 +157,7 @@
     if (document.hidden) { hiddenAt = Date.now(); if (due) count(); return; }
     if (hiddenAt && Date.now() - hiddenAt > AWAY_MS) { visit = { s: rid(), m: visit.m ? -1 : 0, f: 0 }; count(); }   // Telegram keeps the game open for days
   });
+  if (window.PalovFront) greetRival();   // the page's first screens are up long before the game's menu
   if (L.times && L.times.menu !== undefined) sawMenu();
   count();
 

@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="uz">
 	<head>
-		<script>window.PALOV_VERSION="0.66.0";window.PALOV_FILES={"index.js": {"h": "e5dc4368b92d", "n": 243663, "z": 59527, "x": "gz"}, "index.wasm": {"h": "0a171858b517", "n": 22960160, "z": 3891409, "x": "br"}, "index.pck": {"h": "236ac02d5d9e", "n": 1856784, "z": 866477, "x": "br"}, "game.pck": {"h": "a07b31ad76c9", "n": 1982008, "z": 525647, "x": "br"}, "sounds.pck": {"h": "5e8e04686f51", "n": 2258804, "z": 1963487, "x": "gz"}, "art.pck": {"h": "16e25d151b0a", "n": 3200972, "z": 3187655, "x": "gz"}, "unbrotli.wasm": {"h": "5bc03e432819", "n": 171748, "z": 72429, "x": "gz"}};window.PALOV_MIRROR="https://cdn.jsdelivr.net/gh/testoviy02202000-art/osh@92fe8c98fea3d1455258af86ffc8e99252e77f5b/f/";
+		<script>window.PALOV_VERSION="0.67.0";window.PALOV_FILES={"index.js": {"h": "e5dc4368b92d", "n": 243663, "z": 59527, "x": "gz"}, "index.wasm": {"h": "0a171858b517", "n": 22960160, "z": 3891409, "x": "br"}, "index.pck": {"h": "13d62946d40a", "n": 1866340, "z": 867281, "x": "br"}, "game.pck": {"h": "bf29e345c572", "n": 1982072, "z": 525150, "x": "br"}, "sounds.pck": {"h": "5e8e04686f51", "n": 2258804, "z": 1963487, "x": "gz"}, "art.pck": {"h": "16e25d151b0a", "n": 3200972, "z": 3187655, "x": "gz"}, "unbrotli.wasm": {"h": "5bc03e432819", "n": 171748, "z": 72429, "x": "gz"}};window.PALOV_MIRROR="https://cdn.jsdelivr.net/gh/testoviy02202000-art/osh@ddef222f7f31ad98162ccb6a56e998b2b91765d8/f/";
 /* Palov page loader (v0.62). Put inline at the top of <head> by tools/make_web_site.py.
  *
  * Measured from Tashkent (Dec 22-23): jsDelivr fills the player's whole line (8.8 of 9.5 Mbit/s, about what a
@@ -46,6 +46,16 @@
       return p;
     };
   });
+
+  // At its start the engine asks after every graphics shader "did it compile?", and each question makes the whole
+  // game stand still until the graphics chip has answered. Unasked, both halves of a program compile side by side;
+  // the engine still checks every finished program (LINK_STATUS), so a real error is seen all the same.
+  if (window.WebGL2RenderingContext) {
+    var gl = WebGL2RenderingContext.prototype, realAsk = gl.getShaderParameter;
+    gl.getShaderParameter = function (shader, what) {
+      return what === 0x8B81 /* COMPILE_STATUS */ ? true : realAsk.call(this, shader, what);
+    };
+  }
 
   function selfUrl(name) { return name + "?h=" + FILES[name].h; }
   function type(name) {
@@ -115,7 +125,13 @@
     });
   }
 
+  // The page's own first picture (web/front.js) gets the line to itself for a moment, then everything here starts.
+  var open = false;
+  function go() { if (!open) { open = true; pump(); } }
+  setTimeout(go, 2500);
+
   function pump() {
+    if (!open) return;
     servers.forEach(function (sv, nr) {
       if (nr > 0 && !helping && Date.now() >= servers[0].bad) return;
       while (sv.busy < LANES && Date.now() >= sv.bad) {
@@ -304,7 +320,10 @@
       .catch(function () { return ""; });
   }
   // Only while loading or on the menu: never in the middle of cooking.
-  function mayReload() { return !started || window.PALOV_SCENE === "main_menu"; }
+  function mayReload() {
+    if (window.PalovFront && PalovFront.busy()) return false;   // choosing a dish on the page's first screens
+    return !started || window.PALOV_SCENE === "main_menu";
+  }
   function update(nv) {
     if (!nv || !mayReload()) return;
     var key = "palov_upd_" + nv;
@@ -352,7 +371,6 @@
     },
     started: function (engine) {
       started = true;
-      setTimeout(function () { var o = document.getElementById("status"); if (o) o.remove(); }, 5000);   // whatever happens
       worker();
       // The rest of the game, then the sounds (Game.web_need_game, sfx.gd put them in place).
       late("game.pck", "game").then(function () { return late("sounds.pck", "sounds"); }).then(wantArt);
@@ -378,13 +396,19 @@
         });
       }
     },
-    // The game says which screen it opens; the first call means "drawn", so the picture can go.
+    go: go,
+    mark: mark,
+    // Everything cooking needs, by bytes (0..1).
+    filesShare: function () {
+      var n = 0, total = 0;
+      BIG.concat("game.pck").forEach(function (k) { if (FILES[k]) { n += (got[k] || 0) * FILES[k].z; total += FILES[k].z; } });
+      return n / total;
+    },
+    // The game says which screen it opens (its first call: the menu is drawn, maybe still behind the page's first screens).
     scene: function (name) {
       window.PALOV_SCENE = name;
       mark(name === "main_menu" ? "menu" : "tap_" + name);
       if (window.PalovLoad.heard) window.PalovLoad.heard(name);   // web/tg.js counts the visit
-      var over = document.getElementById("status");
-      if (over) over.remove();
       later();
     },
     // The screen opened by scene(name) is really on the glass now.
@@ -415,16 +439,16 @@
       try { old = JSON.parse(localStorage.getItem("palov_times") || "[]").filter(function (o) { return o.day !== T.day; }); } catch (e) {}
       text.textContent = [
         "Palov " + T.v + " · yuklash vaqti",
-        "Sahifa keldi: " + s(T.page),
+        "Sahifa keldi: " + s(T.page) + ", BIRINCHI EKRAN: " + s(T.front),
         "Fayllar keldi: " + s(files(T)) + " (" + (T.came / 1e6).toFixed(1) + " MB, xotiradan " + T.cached + " ta, uzilish " + T.fails + ")",
         "Dvigatel tayyor: " + s(T.engine),
-        "MENYU: " + s(T.menu),
+        "O‘yin tayyor: " + s(T.menu),
         "O‘yin fayllari: " + s(T.game) + ", ovozlar: " + s(T.sounds),
         "Boshlash bosilgach: " + (T.see_dish_select ? s(T.see_dish_select - T.tap_dish_select) : "…"),
         "Oshxona ochilishi: " + (T.see_kitchen ? s(T.see_kitchen - T.tap_kitchen) : "…"),
         [model, "Chrome " + chrome, navigator.hardwareConcurrency + " yadro", (navigator.deviceMemory || "?") + " GB", (c.type || "") + " " + (c.effectiveType || "") + " " + (c.downlink || "?") + " Mbit/s"].join(" · ")
       ].concat(old.map(function (o) {
-        return "Oldingi: menyu " + s(o.menu) + ", fayllar " + s(files(o)) + ", " + (o.came / 1e6).toFixed(1) + " MB (" + o.v + ")";
+        return "Oldingi: " + (o.front ? "ekran " + s(o.front) + ", " : "") + "o‘yin " + s(o.menu) + ", fayllar " + s(files(o)) + ", " + (o.came / 1e6).toFixed(1) + " MB (" + o.v + ")";
       })).join("\n");
     };
     T.draw();
@@ -438,7 +462,146 @@
   }
 })();
 </script>
-		<script src="audio-unlock.js?v=54"></script>
+		<script>/* Palov v0.54: reliable Web Audio unlock & recovery for Android/iOS Telegram WebViews.
+ * Must load inside <head> BEFORE Godot's index.js creates its AudioContext. */
+(function () {
+  if (window.PalovAudio) return;
+  var OrigAC = window.AudioContext || window.webkitAudioContext;
+  if (!OrigAC) return;
+
+  var ctxs = [];
+  var dirty = true;
+  var silentAudioPlayed = false;
+  // Tiny 0.01s silent PCM WAV (8-bit mono 8kHz) to unlock iOS WKWebView playback audio session.
+  var SILENT_WAV = "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
+
+  function track(ctx) {
+    if (!ctx || ctxs.indexOf(ctx) >= 0) return ctx;
+    ctxs.push(ctx);
+    try {
+      ctx.addEventListener("statechange", function () {
+        if (ctx.state === "running") {
+          api.gen += 1;
+          dirty = false;
+        } else if (ctx.state === "suspended" || ctx.state === "interrupted") {
+          dirty = true;
+        }
+      });
+    } catch (e) {}
+    return ctx;
+  }
+
+  function WrappedAC() {
+    var args = Array.prototype.slice.call(arguments);
+    var ctx;
+    if (args.length === 0) ctx = new OrigAC();
+    else if (args.length === 1) ctx = new OrigAC(args[0]);
+    else ctx = new (Function.prototype.bind.apply(OrigAC, [null].concat(args)))();
+    return track(ctx);
+  }
+  WrappedAC.prototype = OrigAC.prototype;
+  try { Object.setPrototypeOf(WrappedAC, OrigAC); } catch (e) {}
+  window.AudioContext = WrappedAC;
+  if (window.webkitAudioContext) window.webkitAudioContext = WrappedAC;
+
+  function playSilentElement() {
+    if (silentAudioPlayed) return;
+    silentAudioPlayed = true;
+    try {
+      if (navigator.audioSession && navigator.audioSession.type !== "playback") {
+        navigator.audioSession.type = "playback";
+      }
+    } catch (e) {}
+    try {
+      var a = document.createElement("audio");
+      a.setAttribute("playsinline", "");
+      a.setAttribute("webkit-playsinline", "");
+      a.src = SILENT_WAV;
+      a.volume = 0.01;
+      var p = a.play();
+      if (p && p.catch) p.catch(function () {});
+    } catch (e) {}
+  }
+
+  function resumeAll(withSilentBuffer) {
+    var anyPending = false;
+    for (var i = 0; i < ctxs.length; i++) {
+      var c = ctxs[i];
+      try {
+        if (c.state !== "running") {
+          anyPending = true;
+          if (c.resume) {
+            var pr = c.resume();
+            if (pr && pr.catch) pr.catch(function () {});
+          }
+          if (withSilentBuffer) {
+            var buf = c.createBuffer(1, 1, 22050);
+            var src = c.createBufferSource();
+            src.buffer = buf;
+            src.connect(c.destination);
+            src.start(0);
+          }
+        }
+      } catch (e) {}
+    }
+    if (!anyPending && ctxs.length > 0) dirty = false;
+  }
+
+  function unlock() {
+    playSilentElement();
+    if (!dirty && api.isRunning()) return;
+    resumeAll(true);
+  }
+
+  function onWake() {
+    dirty = true;
+    resumeAll(false);
+  }
+
+  var api = {
+    gen: 0,
+    unlock: unlock,
+    state: function () {
+      if (!ctxs.length) return "none";
+      return ctxs[ctxs.length - 1].state || "unknown";
+    },
+    isRunning: function () {
+      if (!ctxs.length) return false;
+      for (var i = 0; i < ctxs.length; i++) {
+        if (ctxs[i].state === "running") return true;
+      }
+      return false;
+    },
+  };
+  window.PalovAudio = api;
+
+  var evs = ["touchstart", "touchend", "pointerdown", "pointerup", "click", "keydown"];
+  for (var i = 0; i < evs.length; i++) {
+    window.addEventListener(evs[i], unlock, { capture: true, passive: true });
+  }
+  document.addEventListener("visibilitychange", function () {
+    if (!document.hidden) onWake();
+    else dirty = true;
+  });
+  window.addEventListener("pageshow", onWake);
+  window.addEventListener("focus", onWake);
+
+  // Also wake when Telegram Mini App becomes active again.
+  function hookTG() {
+    try {
+      var twa = window.Telegram && window.Telegram.WebApp;
+      if (twa && typeof twa.onEvent === "function") {
+        twa.onEvent("activated", onWake);
+        return true;
+      }
+    } catch (e) {}
+    return false;
+  }
+  if (!hookTG()) {
+    window.addEventListener("load", hookTG, { once: true });
+  }
+})();
+</script>
 <script>/* v0.53: unlock Web Audio on the first touch (Telegram Android webview kept Godot's AudioContext suspended = no sound) */
 (function(){var C=window.AudioContext||window.webkitAudioContext;if(!C)return;var list=[];function W(){var c=new C(...arguments);list.push(c);return c;}W.prototype=C.prototype;window.AudioContext=W;if(window.webkitAudioContext)window.webkitAudioContext=W;
 function unlock(){list.forEach(function(c){try{if(c.state!=='running')c.resume();var b=c.createBuffer(1,1,22050),s=c.createBufferSource();s.buffer=b;s.connect(c.destination);s.start(0);}catch(e){}});}
@@ -462,19 +625,99 @@ html, body, #canvas { margin: 0; padding: 0; border: 0; }
 body { color: white; background: #e6301a; overflow: hidden; touch-action: none; }
 #canvas { display: block; }
 #canvas:focus { outline: none; }
-/* The loader: a plate of osh rises on red. Same picture, same places as scripts/ui/opening_view.gd, so nothing jumps
-   when the game takes over. The places are set by place() below. */
-#status { position: absolute; inset: 0; overflow: hidden; background: #e6301a; }
-#boot-logo, #boot-plate, #status-progress { position: absolute; }
-#boot-plate { transition: transform .6s cubic-bezier(.3, .6, .5, 1); will-change: transform; }
-#status-progress { -webkit-appearance: none; appearance: none; border: 0; border-radius: 9px; background: rgba(255,255,255,.28); overflow: hidden; }
-#status-progress::-webkit-progress-bar { background: transparent; }
-#status-progress::-webkit-progress-value { background: #fff; border-radius: 9px; }
-#status-progress::-moz-progress-bar { background: #fff; border-radius: 9px; }
-#status-notice { display: none; position: absolute; left: 2rem; right: 2rem; top: 50%; transform: translateY(-50%); padding: 1.2rem;
+#status-notice { display: none; position: fixed; z-index: 20; left: 2rem; right: 2rem; top: 50%; transform: translateY(-50%); padding: 1.2rem;
 	border-radius: 18px; background: #fff; color: #3a0903; font: 600 17px/1.4 system-ui, sans-serif; text-align: center; }
 #status-notice button { display: block; margin: 16px auto 0; padding: 14px 26px; border: 0; border-radius: 99px; background: #e6301a; color: #fff; font: 700 17px system-ui, sans-serif; }
+/* The first screens (web/front.js). Sizes are in "u": 1u = one unit of the game's own 720-wide screen, so the HTML
+   home lies exactly on the game's menu (main_menu.gd _relayout) and can be faded out over it. */
+@font-face { font-family: Nunito; src: url(front.woff2?h=39581ed18e59) format("woff2"); font-weight: 200 1000; font-display: swap; }
+#front { --u: 1px; --top: 0px; position: fixed; inset: 0; z-index: 10; overflow: hidden; background: #e6301a; color: #fff4df;
+	font-family: Nunito, system-ui, sans-serif; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+#front.away { opacity: 0; pointer-events: none; transition: opacity .22s; }
+#front * { box-sizing: border-box; margin: 0; }
+#front button { font: inherit; color: inherit; border: 0; padding: 0; cursor: pointer; touch-action: manipulation; transition: transform .12s; }
+#front button:active { transform: scale(.97); }
+#front svg { display: block; fill: currentColor; }
+.f-scr { position: absolute; inset: 0; isolation: isolate; visibility: hidden; opacity: 0; transition: opacity .18s, visibility 0s .18s; }
+.f-scr.on { visibility: visible; opacity: 1; transition: opacity .18s; }
+
+/* home: the poster */
+#f-home { transition: none; }
+#f-plate, #f-logo, #f-hook, #f-dock { position: absolute; }
+#f-plate { animation: f-rise .7s cubic-bezier(.2, .8, .3, 1) both; }
+@keyframes f-rise { from { transform: translateY(45%); } }
+#f-shade { position: absolute; left: 0; right: 0; bottom: 0; height: 30%; background: linear-gradient(rgba(42,5,2,0), rgba(42,5,2,.2) 55%, rgba(42,5,2,.5)); }
+#f-hook { font-weight: 1000; color: #fff; line-height: 1.2; }
+#f-dock { display: flex; flex-direction: column; justify-content: flex-end; gap: calc(12 * var(--u)); }
+#front .f-main { height: calc(124 * var(--u)); border-radius: 99px; background: #fff; color: #e6301a; font-weight: 1000; font-size: calc(48 * var(--u));
+	box-shadow: 0 calc(6 * var(--u)) calc(16 * var(--u)) rgba(41,5,0,.32); }
+#front .f-cont { height: calc(84 * var(--u)); border-radius: 99px; background: #3a0903; color: #fff; font-weight: 800; font-size: calc(26 * var(--u)); }
+
+/* dishes and the way of cooking: the night blue of the game's own screens */
+#f-dishes { background: linear-gradient(#173041, #0b141c); overflow-y: auto; touch-action: pan-y; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+.f-in { max-width: calc(1180 * var(--u)); margin: 0 auto !important; padding: calc(20 * var(--u) + var(--top)) calc(22 * var(--u)) calc(40 * var(--u)); }
+.f-head { display: flex; align-items: center; gap: calc(14 * var(--u)); margin-bottom: calc(16 * var(--u)) !important; }
+#front .f-back { flex: none; width: calc(76 * var(--u)); height: calc(76 * var(--u)); border-radius: calc(20 * var(--u)); background: #24475a; display: grid; place-items: center; }
+.f-back svg { width: calc(34 * var(--u)); height: calc(34 * var(--u)); }
+.f-head h1 { font-size: calc(38 * var(--u)); font-weight: 900; line-height: 1.15; }
+#f-list { display: grid; gap: calc(20 * var(--u)); }
+#front .f-card { position: relative; display: block; width: 100%; height: calc(420 * var(--u)); border-radius: calc(26 * var(--u)); overflow: hidden; text-align: left;
+	background: #152733; box-shadow: 0 0 0 1px rgba(156,203,220,.28), 0 calc(7 * var(--u)) calc(18 * var(--u)) rgba(0,0,0,.4); touch-action: pan-y; }
+.f-card img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.f-card::after { content: ""; position: absolute; inset: 0; background: linear-gradient(rgba(11,20,28,0), rgba(11,20,28,.35) 50%, rgba(11,20,28,.97)); }
+.f-card > div { position: absolute; z-index: 1; left: calc(22 * var(--u)); right: calc(22 * var(--u)); bottom: calc(22 * var(--u)); }
+.f-card b { display: block; font-size: calc(38 * var(--u)); font-weight: 900; line-height: 1.2; }
+.f-card p { font-size: calc(22 * var(--u)); font-weight: 600; line-height: 1.35; color: #dfe6e4; }
+.f-foot { display: flex; align-items: center; justify-content: space-between; margin-top: calc(8 * var(--u)) !important; font-size: calc(24 * var(--u)); font-weight: 800; color: #ffd27a; }
+.f-go { padding: calc(15 * var(--u)) calc(30 * var(--u)); border-radius: calc(20 * var(--u)); background: #ffb338; color: #2a1602; font-size: calc(28 * var(--u)); font-weight: 900; }
+.f-pill { position: absolute; z-index: 1; left: calc(18 * var(--u)); top: calc(16 * var(--u)); padding: calc(6 * var(--u)) calc(14 * var(--u)); border-radius: calc(16 * var(--u));
+	background: rgba(13,26,36,.8); font-size: calc(21 * var(--u)); font-weight: 800; }
+.f-soon { padding: calc(26 * var(--u)) calc(6 * var(--u)) 0; font-size: calc(22 * var(--u)); font-weight: 600; line-height: 1.5; color: #a9bdc6; }
+
+#f-mode { background: rgba(6,12,17,.62); }
+#f-sheet { position: absolute; left: 0; right: 0; bottom: 0; max-width: calc(720 * var(--u)); max-height: 100%; overflow-y: auto; margin: 0 auto !important;
+	padding: calc(26 * var(--u)) calc(20 * var(--u)) calc(20 * var(--u) + env(safe-area-inset-bottom)); border-radius: calc(30 * var(--u)) calc(30 * var(--u)) 0 0; background: #101e29;
+	transform: translateY(30%); transition: transform .22s cubic-bezier(.2, .8, .3, 1); }
+.on > #f-sheet { transform: none; }
+#f-sheet h2 { font-size: calc(24 * var(--u)); font-weight: 800; color: #a9bdc6; }
+#f-sheet h1 { font-size: calc(36 * var(--u)); font-weight: 900; margin-bottom: calc(18 * var(--u)); }
+.f-modes { display: grid; grid-template-columns: 1fr 1fr; gap: calc(12 * var(--u)); }
+#front .f-m { display: flex; flex-direction: column; text-align: left; padding: calc(18 * var(--u)); border-radius: calc(24 * var(--u)); background: #152733; box-shadow: inset 0 0 0 2px rgba(156,203,220,.22); }
+#front .f-m.on { background: #1f4356; box-shadow: inset 0 0 0 calc(4 * var(--u)) #ffb338; }
+.f-m svg { width: calc(48 * var(--u)); height: calc(48 * var(--u)); color: #a9bdc6; }
+.f-m.on svg { color: #ffb338; }
+.f-m b { font-size: calc(34 * var(--u)); font-weight: 900; }
+.f-m span { font-size: calc(22 * var(--u)); font-weight: 650; line-height: 1.3; color: #a9bdc6; }
+#front .f-m i { margin-top: auto; font-style: normal; font-size: calc(21 * var(--u)); font-weight: 850; line-height: 1.25; color: #2a1602; background: #ffb338;
+	border-radius: calc(14 * var(--u)); padding: calc(7 * var(--u)) calc(10 * var(--u)); transform: translateY(calc(6 * var(--u))); }
+#front .f-start { width: 100%; height: calc(100 * var(--u)); margin-top: calc(18 * var(--u)); border-radius: calc(24 * var(--u)); background: #ffb338; color: #2a1602; font-size: calc(34 * var(--u)); font-weight: 900; }
+#front .f-more { width: 100%; height: calc(76 * var(--u)); background: none; color: #ffb338; font-size: calc(24 * var(--u)); font-weight: 850; }
+
+/* waiting for the rest: the same red cover as loading.gd. The bar and the plate move by transform only, so they stay
+   smooth while the engine keeps the page busy. */
+#f-wait { background: #e6301a; text-align: center; }
+#f-wait .w { position: absolute; z-index: 1; left: calc(36 * var(--u)); right: calc(36 * var(--u)); top: 13%; max-width: calc(640 * var(--u)); margin: 0 auto !important; }
+#f-wait h1 { font-size: calc(42 * var(--u)); font-weight: 1000; color: #fff; }
+#f-bar { width: 62%; height: calc(9 * var(--u)); margin: calc(18 * var(--u)) auto calc(8 * var(--u)) !important; position: relative; border-radius: 9px; overflow: hidden; background: rgba(255,255,255,.28); }
+/* the engine's start holds the page still for seconds on a weak phone; the browser moves this one by itself, so it never looks hung */
+#f-bar::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(255,255,255,0) 30%, rgba(255,255,255,.55) 50%, rgba(255,255,255,0) 70%); will-change: transform; animation: f-sheen 1.5s linear infinite; }
+@keyframes f-sheen { from { transform: translateX(-70%); } to { transform: translateX(70%); } }
+#f-bar div { height: 100%; border-radius: 9px; background: #fff; transform: translateX(-100%); transition: transform .5s ease-out; }
+#f-pct { font-size: calc(26 * var(--u)); font-weight: 900; color: #fff; }
+#f-tip { margin-top: calc(16 * var(--u)) !important; font-size: calc(26 * var(--u)); font-weight: 750; line-height: 1.35; color: #fff; }
+#f-wait img { position: absolute; transition: transform .6s cubic-bezier(.3, .6, .5, 1); }
+#f-wait.no-osh img { display: none; }
+#f-wait.no-osh .w { top: 34%; }
+@media (min-aspect-ratio: 21/20) {
+	#f-list { grid-template-columns: 1fr 1fr; }
+	#front .f-card { height: calc(330 * var(--u)); }
+	#f-wait .w { top: 30%; left: 60%; }
+	#f-shade { display: none; }
+}
+
 		</style>
+		<link rel="preload" as="font" type="font/woff2" crossorigin href="front.woff2?h=39581ed18e59">
+		<link rel="preload" as="image" href="boot-plate.webp?h=74e745541be2" fetchpriority="high">
 		<link id="-gd-engine-icon" rel="icon" type="image/png" href="index.icon.png" />
 <link rel="apple-touch-icon" href="index.apple-touch-icon.png"/>
 <link rel="manifest" href="index.manifest.json">
@@ -497,7 +740,7 @@ body { color: white; background: #e6301a; overflow: hidden; touch-action: none; 
 		<script type="application/ld+json">{"@context":"https://schema.org","@type":"VideoGame","name":"Palov","alternateName":["Osh simulyatori","Симулятор плова","Plov cooking game"],"url":"https://testoviy02202000-art.github.io/osh/","image":"https://testoviy02202000-art.github.io/osh/cover-uz.jpg","description":"Haqiqiy o‘zbek oshini bosqichma-bosqich pishirishni o‘rgatadigan bepul o‘yin: Toshkent to‘y oshi, Samarqand oshi, Qozon kabob, Yilik sho‘rva.","inLanguage":"uz","genre":["Simulation","Cooking"],"gamePlatform":["Web browser","Android"],"operatingSystem":"Android, Web","applicationCategory":"Game","offers":{"@type":"Offer","price":"0","priceCurrency":"UZS"},"author":{"@type":"Person","name":"Odysseus"}}</script>
 		<!-- SEO-END -->
 	<script>/* v0.48: inside a Telegram Mini App: tell Telegram we are ready, full height, no swipe-to-close while stirring */
-(function(){var tg=/tgWebApp/.test(location.hash+location.search)||window.TelegramWebviewProxy;if(!tg)return;var s=document.createElement('script');s.src='https://telegram.org/js/telegram-web-app.js';s.async=true;s.onload=function(){try{var w=Telegram.WebApp;w.ready();w.expand();if(w.disableVerticalSwipes)w.disableVerticalSwipes();if(w.setHeaderColor)w.setHeaderColor('#e6301a');}catch(e){}var t=document.createElement('script');t.src='tg.js?v=0.66.0';document.head.appendChild(t);};document.head.appendChild(s);})();</script>
+(function(){var tg=/tgWebApp/.test(location.hash+location.search)||window.TelegramWebviewProxy;if(!tg)return;var s=document.createElement('script');s.src='https://telegram.org/js/telegram-web-app.js';s.async=true;s.onload=function(){try{var w=Telegram.WebApp;w.ready();w.expand();if(w.disableVerticalSwipes)w.disableVerticalSwipes();if(w.setHeaderColor)w.setHeaderColor('#e6301a');}catch(e){}var t=document.createElement('script');t.src='tg.js?v=0.67.0';document.head.appendChild(t);};document.head.appendChild(s);})();</script>
 	</head>
 	<body>
 		<canvas id="canvas">
@@ -510,49 +753,214 @@ body { color: white; background: #e6301a; overflow: hidden; touch-action: none; 
 			<p><a href="haqida.html">O‘yin haqida</a> · <a href="apk.html">Android APK</a> · <a href="ru/">Русский</a> · <a href="en/">English</a></p>
 		</noscript>
 
-		<div id="status">
-			<img id="boot-plate" src="boot-plate.webp?h=667a77dc98a8" alt="">
-			<img id="boot-logo" src="boot-logo.webp?h=69884a946a6e" alt="Palov">
-			<progress id="status-progress"></progress>
-			<div id="status-notice"></div>
+		<!-- The first screens: web/front.js, web/front.css -->
+		<div id="front">
+			<div class="f-scr on" id="f-home">
+				<img id="f-plate" src="boot-plate.webp?h=74e745541be2" alt="">
+				<div id="f-shade"></div>
+				<img id="f-logo" src="boot-logo.webp?h=69884a946a6e" alt="Palov">
+				<div id="f-hook">Oshni o‘zing damla!</div>
+				<div id="f-dock"></div>
+			</div>
+			<div class="f-scr" id="f-dishes"></div>
+			<div class="f-scr" id="f-mode"></div>
+			<div class="f-scr" id="f-wait">
+				<img id="f-wplate" src="boot-plate.webp?h=74e745541be2" alt="">
+				<div class="w"><h1 id="f-title"></h1><div id="f-bar"><div></div></div><div id="f-pct"></div><p id="f-tip"></p></div>
+			</div>
 		</div>
+		<div id="status-notice"></div>
 
+		<script>window.PALOV_FRONT={"dishes": [{"id": "toy_osh", "name": "Toshkent to‘y oshi", "line": "Uy sharoitida sariq sabzi, no‘xat va mayiz bilan damlanadigan Toshkent oshi.", "time": "~2,5 soat", "img": "d/toy_osh.webp?h=2012f68f722e"}, {"id": "samarqand_osh", "name": "Samarqand oshi", "line": "Zig‘ir yog‘i, sariq sabzi va aralashtirilmay qavatma-qavat suziladigan uy oshi.", "time": "~2,5 soat", "img": "d/samarqand_osh.webp?h=f6e898d84297"}, {"id": "qozon_kabob", "name": "Qozon kabob", "line": "Tilla rang qizargan kartoshka va qozonda sekin dimlangan yumshoq qo‘y go‘shti.", "time": "~1,5 soat", "img": "d/qozon_kabob.webp?h=dfe9e74b3f0c"}, {"id": "yilik_shorva", "name": "Yilik sho‘rva", "line": "Ilikli suyakdan sovuq suvda mildiratib qaynatilgan tiniq, to‘yimli uy sho‘rvasi.", "time": "~4,5 soat", "img": "d/yilik_shorva.webp?h=18c7f5f42223"}], "soon": ["Choyxona oshi", "Farg‘ona oshi", "Manti", "Lag‘mon", "Dimlama", "Norin", "Tandir somsa", "Mastava", "Chuchvara", "Mosh kichiri"], "texts": {"start": "Boshlash", "resume": "Davom etish", "choose": "Qaysi taomni pishiramiz?", "play": "Pishirish", "soon": "Tez orada", "mode": "Qanday pishirasan?", "learn": "O‘rganish", "learnLine": "Qadam-baqadam o‘rgatadi", "chef": "Oshpaz", "chefLine": "Yordamsiz, o‘zing pishirasan", "top": "Faqat shu rejimda TOP’ga chiqasan", "cook": "Pishirishni boshlash", "more": "Miqdor va masalliqlarni tanlash"}, "titles": {"osh": "Osh damlanmoqda", "qozon_kabob": "Qozon kabob tayyorlanmoqda", "yilik_shorva": "Yilik sho‘rva qaynamoqda"}, "tips": {"osh": ["Guruch: pishirishdan oldin guruchni ikki marta qo‘l bilan yuvib, suvi tiniqlashguncha chayqang. Keyin iliq suvda 40 daqiqa ivitib qo‘ying: shunda guruch tez va bir tekis pishadi.", "Sabzi: sabzi qozonga solingach, uni go‘sht bilan aralashtirmang. Kapgirning orqasi bilan ustidan bosib tekislang: sabzi go‘shtni butunlay yopib turadi.", "Zirvak suvi: sabzi ustiga faqat qaynab turgan suv quying. Suv sabzi ustini zo‘rg‘a yopsin: sabzi o‘zi ham suv chiqaradi, ko‘p suv oshni bo‘tqa qiladi.", "Guruch suvi: guruchni solgach avval qozonga qarang. Zirvak suvi guruch ustiga chiqib tursa, yana suv qo‘shmang: ivitilgan guruchga ko‘p suv kerak emas.", "Ag‘darish: dam paytida faqat pastki qatlam bug‘da pishadi. Kapgir bilan ustki xom guruchni pastga ag‘darib turing, lekin tagidagi sabzi va go‘shtga tegmang.", "Dam: guruch ustini tovoq bilan yopgach, olovni darrov pasaytirmang. Tovoq qizib, chetidan bug‘ chiqa boshlasa, ana shunda gazni eng pastga tushiring."], "qozon_kabob": ["Kartoshka: avval ko‘p yog‘da tilla rang qobiq olguncha qovurib, olib turing. Go‘sht qovurilgach, ustiga qaytariladi.", "Ortiqcha yog‘: go‘shtdan oldin va dimlashdan oldin yog‘ni cho‘mich bilan kosaga oling. Ko‘p yog‘da kabob og‘ir bo‘ladi.", "Dimlash: yarim piyola qaynoq suv quyib, qopqoqni mahkam yoping va eng past olovda 50–60 daqiqa dimlang. Kavlamang."], "yilik_shorva": ["Sovuq suv: suyak va go‘shtni sovuq suvga soling. Sekin qizigan suv go‘sht ta’mini to‘liq oladi.", "Ko‘pik: qaynay boshlaganda ko‘pigini cho‘mich bilan oling, aks holda sho‘rva loyqalanadi.", "Sekin olov: sho‘rva 2 soat sekin qaynaydi, suvi kamayadi. Kamaysa, choynakdan qaynoq suv qo‘shing."]}, "icons": {"school": "M860-313v-252L508-375q-14 8-29 7.5t-29-8.5L88-574q-8-5-11.5-11.53-3.5-6.52-3.5-14.5 0-7.97 3.5-14.47Q80-621 88-626l362-198q6.87-4 14.12-6 7.25-2 14.88-2 7.63 0 14.88 2 7.25 2 14.12 6l396 215q7.62 3.86 11.81 11.19Q920-590.49 920-582v269q0 12.75-8.68 21.37-8.67 8.63-21.5 8.63-12.82 0-21.32-8.63-8.5-8.62-8.5-21.37ZM450-136 220-262q-14-8-22.5-22.25T189-315v-174l261 143q13.66 8 28.83 8 15.17 0 29.17-8l261-143v174q0 16.5-8.5 30.75T738-262L508-136q-6.87 4-14.12 6-7.25 2-14.88 2-7.63 0-14.88-2-7.25-2-14.12-6Z", "local_fire_department": "M160-400q0-116 71.5-225T428-811q17-11 34.5-.5T480-780v72q0 34 23.5 57t57.5 23q18 0 33.5-7.5T622-658q8-9 18-12.5t19 2.5q66 45 103.5 116T800-400q0 95-49 171.5T622-113q23-26 35.5-58t12.5-67q0-38-14-71.5T615-370L480-502 346-370q-28 27-42 60.5T290-238q0 35 12.5 67t35.5 58q-80-39-129-115.5T160-400Zm320-18 92 90q18 18 28 41t10 49q0 53-38 90.5T480-110q-54 0-92-37.5T350-238q0-26 9.5-49t28.5-41l92-90Z"}, "minH": 1040};
+/* The first screens in plain HTML (v0.67): home, dishes, the way of cooking. They are here in a second, while the
+ * engine and the game files come behind them. tools/make_web_site.py puts this file, front.css and FRONT_DATA (made
+ * from data/dishes.json and data/i18n/ui.json, so names and texts have one source) into the page.
+ *
+ * The page never cooks: it only collects what the player wants (intent) and the game asks for it (Game._watch_front):
+ *   PalovFront.take()      the intent once, as JSON: {go: "cook" | "recipe" | "resume", dish, chef}; "" = nothing yet
+ *   PalovFront.menuReady() the game's own menu is drawn. On the home screen we fade out over it: same picture, same places.
+ *   PalovFront.on()        still on the screen?   .home() is the home screen the one showing?
+ *   PalovFront.prog(f)     how far the kitchen's own loading is (0..1)
+ *   PalovFront.done()      the screen asked for is there
+ * What the page shows about earlier cooks ("Davom etish", best scores) is a small copy the game keeps in
+ * localStorage "palov_front" (Game._tell_front); the real save stays the game's. */
+(function () {
+  var D = window.PALOV_FRONT, L = window.PalovLoad, root = document.getElementById("front");
+  var $ = function (id) { return document.getElementById(id); };
+  var ICON = {
+    back: "M313-440l224 224-57 56-320-320 320-320 57 56-224 224h487v80H313Z",
+    learn: D.icons.school, chef: D.icons.local_fire_department
+  };
+  function svg(d) { return '<svg viewBox="0 -960 960 960" aria-hidden="true"><path d="' + d + '"/></svg>'; }
+  var saved = {};
+  try { saved = JSON.parse(localStorage.getItem("palov_front")) || {}; } catch (e) {}
+
+  var screen = "home", intent = null, taken = false, gone = false, dish = null, chef = false, menu = false, kitchen = 0, base = 0, tipTimer = 0;
+
+  function html() {
+    var T = D.texts;
+    $("f-dock").innerHTML = (saved.resume ? '<button class="f-cont" id="f-resume">▶&ensp;' + T.resume + "</button>" : "") + '<button class="f-main" id="f-start">' + T.start + "</button>";
+    $("f-dishes").innerHTML = '<div class="f-in"><div class="f-head"><button class="f-back" id="f-home-back" aria-label="Orqaga">' + svg(ICON.back) + "</button><h1>" + T.choose + '</h1></div><div id="f-list">' +
+      D.dishes.map(function (d, i) {
+        var best = (saved.best || {})[d.id];
+        return '<button class="f-card" data-i="' + i + '"><img src="' + d.img + '" alt=""><em class="f-pill" style="font-style:normal">' + d.time + "</em><div><b>" + d.name + "</b><p>" + d.line +
+          '</p><span class="f-foot"><span>' + (best ? best + "%" : "") + '</span><span class="f-go">' + T.play + "</span></span></div></button>";
+      }).join("") + '</div><p class="f-soon">' + T.soon + ": " + D.soon.join(", ") + "</p></div>";
+    $("f-mode").innerHTML = '<div id="f-sheet"><h2 id="f-dish"></h2><h1>' + T.mode + '</h1><div class="f-modes">' +
+      '<button class="f-m" data-chef="0">' + svg(ICON.learn) + "<b>" + T.learn + "</b><span>" + T.learnLine + "</span></button>" +
+      '<button class="f-m" data-chef="1">' + svg(ICON.chef) + "<b>" + T.chef + "</b><span>" + T.chefLine + "</span><i>" + T.top + "</i></button></div>" +
+      '<button class="f-start" id="f-cook">' + T.cook + '</button><button class="f-more" id="f-more">' + T.more + "</button></div>";
+  }
+
+  // The same sums as scripts/ui/opening_view.gd (plate) and main_menu.gd _relayout (the rest). Change them together.
+  function place() {
+    var W = root.clientWidth, H = root.clientHeight;
+    if (!W || !H) return;
+    var land = W >= H, u = land ? Math.min(W / 1280, H / 720) : Math.min(W / 720, H / Math.min(1280, Math.max(D.minH, 720 * H / W)));
+    var wide = W >= H * 1.05, tg = window.Telegram && Telegram.WebApp, inTg = !!(tg && tg.initData), top = 0;
+    if (tg) {
+      var a = tg.contentSafeAreaInset, b = tg.safeAreaInset;
+      top = Math.min(((a && a.top) || 0) + ((b && b.top) || 0), H * 0.2);
+    }
+    root.style.setProperty("--u", u + "px");
+    root.style.setProperty("--top", top + "px");
+    if (inTg) top = Math.max(top, 56 * u);
+    function box(el, x, y, w, h) { el.style.left = x + "px"; el.style.top = y + "px"; el.style.width = w + "px"; if (h) el.style.height = h + "px"; }
+    var d = wide ? Math.min(H * 1.25, W * 0.62) : W * 1.6, px = W * (wide ? 0.28 : 0.5) - d / 2;
+    box($("f-plate"), px, wide ? Math.max(H * 0.1, H - d * 0.85) : H * 0.385, d, d);
+    var hook = $("f-hook"), ww;
+    if (wide) {
+      var x = W * 0.6, cw = Math.min(W - 36 * u - x, 640 * u);
+      ww = Math.min(cw * 0.92, H * 0.62);
+      var y = Math.max(top + 100 * u, H * 0.2);
+      box($("f-logo"), x + (cw - ww) / 2, y, ww, ww * 0.4);
+      box(hook, x + (cw - ww) / 2, y + ww * 0.4 + 12 * u, ww);
+      box($("f-dock"), x, y + ww * 0.4, cw, H - 60 * u - y - ww * 0.4);
+    } else {
+      ww = Math.min(W - 152 * u, H * 0.42);
+      box($("f-logo"), 32 * u, top + 30 * u, ww, ww * 0.4);
+      box(hook, 38 * u, top + 42 * u + ww * 0.4, ww);
+      var dw = Math.min(W - 48 * u, 640 * u);
+      box($("f-dock"), (W - dw) / 2, H - 364 * u, dw, 330 * u);
+    }
+    hook.style.textAlign = wide ? "center" : "left";
+    hook.style.fontSize = (wide ? 38 : 44) * u + "px";
+    box($("f-wplate"), px, 0, d, d);
+    $("f-wplate").dataset.low = H * 0.88;
+    $("f-wplate").dataset.high = wide ? Math.max(H * 0.1, H - d * 0.85) : H * 0.5;
+    progress();
+  }
+
+  function show(name) {
+    screen = name;
+    ["home", "dishes", "mode", "wait"].forEach(function (n) {
+      $("f-" + n).classList.toggle("on", n === name || (n === "dishes" && name === "mode") || (n === "home" && name !== "wait"));
+    });
+    if (name === "home" && menu) return;   // Game._watch_front wakes the menu and calls menuReady()
+  }
+
+  // All that is still missing before cooking: files (by their bytes), the engine's start, the kitchen.
+  function part() { return 0.7 * L.filesShare() + (menu ? 0.06 : 0) + 0.24 * kitchen; }
+  function progress() {
+    if (screen !== "wait") return;
+    var f = Math.min(1, Math.max(0, (part() - base) / (1 - base))), pl = $("f-wplate");
+    $("f-bar").firstChild.style.transform = "translateX(" + (f * 100 - 100) + "%)";
+    $("f-pct").textContent = Math.round(f * 100) + "%";
+    pl.style.transform = "translateY(" + (+pl.dataset.low + (pl.dataset.high - pl.dataset.low) * f) + "px)";
+  }
+
+  function wait(kind) {
+    var tips = D.tips[kind] || D.tips.osh, i = Math.floor(Math.random() * tips.length);
+    function tip() { $("f-tip").textContent = tips[i++ % tips.length]; }
+    $("f-title").textContent = D.titles[kind] || D.titles.osh;
+    $("f-wait").classList.toggle("no-osh", !!D.tips[kind]);
+    tip();
+    tipTimer = setInterval(tip, 9000);
+    base = Math.min(part(), 0.95);
+    show("wait");
+    place();
+  }
+
+  function ask(go) {
+    if (intent) return;
+    intent = { go: go, dish: dish ? dish.id : "", chef: chef };
+    L.mark("pick");
+    wait(dish ? dish.id : saved.resume);
+  }
+
+  function leave() {
+    if (gone) return;
+    gone = true;
+    clearInterval(tipTimer);
+    root.classList.add("away");
+    setTimeout(function () { root.remove(); }, 260);
+    var c = $("canvas");
+    if (c) c.focus();
+  }
+
+  root.addEventListener("click", function (e) {
+    var b = e.target.closest("button");
+    if (!b || intent || gone) return;
+    if (b.id === "f-start") { L.mark("front_tap"); show("dishes"); }
+    else if (b.id === "f-resume") { dish = null; ask("resume"); }
+    else if (b.id === "f-home-back") show("home");
+    else if (b.dataset.i) {
+      dish = D.dishes[b.dataset.i];
+      $("f-dish").textContent = dish.name;
+      mode(chef);
+      show("mode");
+    } else if (b.dataset.chef) mode(b.dataset.chef === "1");
+    else if (b.id === "f-cook") ask("cook");
+    else if (b.id === "f-more") ask("recipe");
+  });
+  $("f-mode").addEventListener("click", function (e) { if (e.target === this) show("dishes"); });
+  function mode(on) {
+    chef = on;
+    root.querySelectorAll(".f-m").forEach(function (m) { m.classList.toggle("on", (m.dataset.chef === "1") === on); });
+  }
+
+  window.PalovFront = {
+    on: function () { return !gone; },
+    home: function () { return screen === "home"; },
+    take: function () {
+      if (!intent || taken) return "";
+      taken = true;
+      return JSON.stringify(intent);
+    },
+    menuReady: function () { menu = true; progress(); if (screen === "home") leave(); },
+    prog: function (f) { kitchen = Math.max(kitchen, f); progress(); },
+    done: leave,
+    busy: function () { return !gone && screen !== "home"; }
+  };
+
+  html();
+  place();
+  show("home");
+  L.onProgress(progress);
+  window.addEventListener("resize", place);
+  // Telegram tells its top bar late, after its own script has come.
+  var n = 0, insets = setInterval(function () { if (gone || ++n > 40) clearInterval(insets); else place(); }, 250);
+
+  // The picture and the letters first, the engine right behind them (web/loader.js holds its files back until then).
+  var plate = $("f-plate"), logo = $("f-logo");
+  function came(img) { return img.complete ? Promise.resolve() : new Promise(function (ok) { img.onload = img.onerror = ok; }); }
+  Promise.all([came(plate), came(logo)]).then(function () {
+    requestAnimationFrame(function () { L.mark("front"); L.go(); });
+  });
+})();
+</script>
 		<script>
 (function () {
-	var bar = document.getElementById('status-progress');
 	var notice = document.getElementById('status-notice');
-	var over = document.getElementById('status');
-	bar.max = 1;
-	bar.value = 0;
-	bar.style.display = 'block';
-
-	// Where the plate and the word stand: the same sums as place rules in scripts/ui/opening_view.gd.
-	var plate = document.getElementById('boot-plate'), word = document.getElementById('boot-logo'), risen = 0;
-	function box(el, x, y, w, h) { el.style.left = x + 'px'; el.style.top = y + 'px'; el.style.width = w + 'px'; el.style.height = h + 'px'; }
-	function place() {
-		var w = over.clientWidth, h = over.clientHeight, wide = w >= h * 1.05;
-		var d = wide ? Math.min(h * 1.25, w * .62) : w * 1.6, low = h * .88, top = wide ? Math.max(h * .1, h - d * .85) : h * .5;
-		box(plate, w * (wide ? .28 : .5) - d / 2, low, d, d);
-		plate.style.transform = 'translateY(' + (top - low) * risen + 'px)';
-		var ww = wide ? Math.min(w * .34, h * .8) : Math.min(w * .86, h * .6), cx = w * (wide ? .79 : .5), cy = h * (wide ? .44 : .24);
-		box(word, cx - ww / 2, cy - ww * .2, ww, ww * .4);
-		var bh = Math.min(Math.max(h * .006, 4), 8);
-		box(bar, cx - ww / 4, cy + ww * .275 - bh / 2, ww / 2, bh);
+	var config = {"args": [], "canvasResizePolicy": 2, "executable": "index", "focusCanvas": true, "gdextensionLibs": [], "fileSizes": {"index.pck": 1866340, "index.wasm": 22960160}};
+	if (config.args.length || !window.PalovFront) {   // the self-test, or a browser that front.js does not know
+		document.getElementById('front').remove();
+		delete window.PalovFront;
+		PalovLoad.go();
 	}
-	place();
-	window.addEventListener('resize', function () { if (over.isConnected) place(); });
-	// the plate moves in steps of its own transition: a new aim on every small piece would start it anew and hold it still
-	var last = 0;
-	PalovLoad.onProgress(function (f) {
-		bar.value = f;
-		var now = Date.now();
-		if (f < 1 && now - last < 400) return;
-		last = now; risen = f; place();
-	});
 	function failed(err) {
 		console.error(err);
-		if (!over.isConnected) return;
-		bar.style.display = 'none';
+		if (window.PALOV_SCENE) return;
 		notice.style.display = 'block';
 		notice.textContent = '';
 		var t = document.createElement('div');
@@ -563,8 +971,9 @@ body { color: white; background: #e6301a; overflow: hidden; touch-action: none; 
 		b.onclick = function () { location.reload(); };
 		notice.append(t, b);
 	}
+	if (!window.WebGL2RenderingContext) { failed('no WebGL 2'); return; }   // said now, not after 5 MB
 	PalovLoad.engineCode().then(function () {
-		var engine = new Engine({"args": [], "canvasResizePolicy": 2, "executable": "index", "focusCanvas": true, "gdextensionLibs": [], "fileSizes": {"index.pck": 1856784, "index.wasm": 22960160}});
+		var engine = new Engine(config);
 		return engine.startGame().then(function () {
 			PalovLoad.started(engine);
 		});
