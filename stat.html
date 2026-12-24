@@ -43,6 +43,11 @@ th:first-child, td:first-child { text-align: left; padding-left: 0; }
 #msg { padding: 60px 10px; text-align: center; }
 #msg button { display: block; margin: 16px auto 0; min-height: 44px; padding: 0 22px; border: 0; border-radius: 12px; background: #f6b545; color: #1a0f08; font: 700 16px system-ui, sans-serif; }
 footer { margin-top: 28px; }
+a { color: #7fbcff; }
+form { display: flex; gap: 8px; margin-top: 16px; }
+input { flex: 1; min-width: 0; min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--ink); font: 16px system-ui, sans-serif; }
+form button { min-height: 44px; padding: 0 16px; border: 0; border-radius: 10px; background: #f6b545; color: #1a0f08; font: 700 15px system-ui, sans-serif; }
+#link { margin-top: 10px; color: var(--ink); word-break: break-all; user-select: all; -webkit-user-select: all; }
 .old { opacity: .45; }
 </style>
 </head>
@@ -87,6 +92,41 @@ footer { margin-top: 28px; }
 			note ? el("small", {}, note) : ""]);
 	}
 
+	// ---- New Year contest: the only place where usernames are shown
+	function contest(r) {
+		var s = section("Yangi yil bellashuvi" + (r.over ? " (tugadi)" : ""));
+		r.contest.forEach(function (x, i) {
+			var d = new Date(x.ts * 1000 + 5 * 36e5), left = [(i + 1) + ". " + x.name + " "];
+			if (x.username) {
+				var a = el("a", { href: "https://t.me/" + x.username }, "@" + x.username);
+				a.onclick = function (e) { e.preventDefault(); tg.openTelegramLink(a.href); };
+				left.push(a);
+			} else left.push(el("small", {}, "username yo‘q"));
+			s.append(el("div", { class: "row" }, [el("div", {}, [el("span", {}, left), el("em", {}, x.score + "%")]),
+				el("small", {}, Math.floor(x.play_s / 60) + " daqiqa pishirdi, " + d.getUTCDate() + "-" + MONTH[d.getUTCMonth()] + (x.seen ? "" : ". Diqqat: statistikada bu pishirish ko‘rinmadi, sovrindan oldin tekshiring"))]));
+		});
+		s.append(el("p", { style: "margin-top:10px" }, r.contest.length ? "Birinchi 3 kishiga Telegram Premium. Username’larni faqat siz ko‘rasiz."
+			: "Hali hech kim qatnashmadi. Toshkent to‘y oshini Oshpaz rejimida pishirganlar shu yerda chiqadi."));
+	}
+
+	// ---- a link for every channel or blogger
+	var SRC = { "+friend": "Do‘st chaqiruvi", "+group": "Guruh va takliflar" };
+	function sources(r) {
+		var s = section("Qayerdan kelishyapti");
+		r.src.forEach(function (x) { s.append(row(SRC[x.src] || x.src, x.n + " kishi", x.fresh + " yangi, " + x.done + " kishi taom tugatdi", x.n / r.src[0].n * 100)); });
+		if (!r.src.length) s.append(el("p", {}, "Bu davrda havola orqali hali hech kim kelmadi."));
+		var name = el("input", { placeholder: "Kanal yoki bloger nomi", maxlength: "24", "aria-label": "Kanal yoki bloger nomi" });
+		var link = el("p", { id: "link", "aria-live": "polite" }), f = el("form", {}, [name, el("button", {}, "Havola")]);
+		f.onsubmit = function (e) {
+			e.preventDefault();
+			var tag = name.value.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
+			if (!tag) { link.textContent = "Nomni lotin harflarida yozing."; return; }
+			link.textContent = "https://t.me/PalovUzBot/play?startapp=s_" + tag;
+			if (navigator.clipboard) navigator.clipboard.writeText(link.textContent).catch(function () {});
+		};
+		s.append(f, link);
+	}
+
 	function draw(r) {
 		out.textContent = "";
 		var back = r.open - r.fresh;
@@ -118,6 +158,8 @@ footer { margin-top: 28px; }
 		});
 		s.append(told, box, el("div", { class: "ends" }, [el("span", {}, dayText(list[0].day)), el("span", {}, "bugun")]));
 		tell(list[13], box.lastChild);
+		contest(r);
+		sources(r);
 		if (!r.open) { section("Bu davrda hali hech kim kirmagan").append(el("p", {}, "Kimdir botdan o‘yinni ochsa, shu yerda ko‘rinadi.")); return; }
 
 		// ---- where they leave

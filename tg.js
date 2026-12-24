@@ -48,21 +48,39 @@
     if (window.PalovTop) return Promise.resolve();
     if (!uiLoading) uiLoading = new Promise(function (ok, bad) {
       var s = document.createElement("script");
-      s.src = "tg-top.js?v=54"; s.onload = ok; s.onerror = bad;
+      s.src = "tg-top.js?v=55"; s.onload = ok; s.onerror = bad;
       document.head.appendChild(s);
     });
     return uiLoading;
   }
 
   // v0.59: a small note over the game (no dialog, it goes away by itself).
-  function note(text) {
-    var d = document.createElement("div");
+  // Several notes wait for each other.
+  var notes = [];
+  function note(text) { if (notes.push(text) === 1) nextNote(); }
+  function nextNote() {
+    var text = notes[0], d = document.createElement("div");
     d.textContent = text;
     d.style.cssText = "position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:99999;max-width:86vw;" +
       "box-sizing:border-box;padding:12px 18px;border-radius:14px;background:#2a1a10;color:#fff4dc;border:1px solid #b8862f;" +
       "font:600 15px/1.35 system-ui,sans-serif;text-align:center;pointer-events:none";
     document.body.appendChild(d);
-    setTimeout(function () { d.remove(); }, 5000);
+    setTimeout(function () { d.remove(); notes.shift(); if (notes.length) nextNote(); }, 5000);
+  }
+
+  // "Beat my osh": the share link carries the dish and the score, nothing about who sent it.
+  var user = (tg.initDataUnsafe && tg.initDataUnsafe.user) || {};
+  var DISH = { toy_osh: "Toshkent to‘y oshi", samarqand_osh: "Samarqand oshi", qozon_kabob: "Qozon kabob", yilik_shorva: "Yilik sho‘rva" };
+  var rival = /^b_([a-z_]+)_(\d{1,3})$/.exec((tg.initDataUnsafe && tg.initDataUnsafe.start_param) || "");
+  rival = rival && DISH[rival[1]] && +rival[2] <= 100 ? { dish: rival[1], score: +rival[2] } : null;
+  function greetRival() {
+    if (rival) note("Do‘stingiz natijasi: " + DISH[rival.dish] + ", " + rival.score + "%. Oshpaz rejimida yengib ko‘ring!");
+  }
+  function versusRival(dish, score) {
+    if (!rival || rival.dish !== dish) return;
+    note(score > rival.score ? "Do‘stingizni yengdingiz! Siz " + score + "%, do‘stingiz " + rival.score + "%."
+      : score === rival.score ? "Do‘stingiz bilan teng: " + score + "%."
+      : "Siz " + score + "%, do‘stingiz " + rival.score + "%. Yana urinib ko‘ring!");
   }
 
   // v0.59: a result is kept on the phone until the server has it. It used to vanish without a word
@@ -91,6 +109,10 @@
         if (res.status === 400) { drop(r.id); return true; }   // the server will never take this one
         if (!res.ok) throw new Error("http " + res.status);
         drop(r.id); haptic("success");
+        res.json().then(function (a) {   // New Year contest place; the owner sees the username only for the prize
+          if (a.ny) note("Yangi yil bellashuvida " + a.ny + "-o‘rindasiz. " + (user.username ? "Sovrin uchun username’ingizni faqat tashkilotchi ko‘radi."
+            : "Sovrin olish uchun Telegram’da username qo‘ying."));
+        }).catch(function () {});
         if (r.late) note("Natijangiz ro‘yxatga yuborildi: " + r.score + "%");
         return true;
       })
@@ -129,6 +151,7 @@
     if (visit.m) return false;
     var t = L.times || {};
     visit.m = t.menu && !t.away ? t.menu : -1;   // -1 = seen, but the time is not known
+    greetRival();
     visit.f = t.came > 1e6 ? 1 : 0;              // the files came from the internet, not from the phone's own store
     return true;
   }
@@ -144,10 +167,12 @@
     top: function (dish, board, period) { return post("/top", { dish: dish, board: board, period: period || "week" }); },
     invite: function () { haptic("light"); shareLink("Palov: kim eng mazali osh pishiradi? Meni yengib ko‘r!", BOT_LINK); },
     haptic: haptic,
+    hasUser: !!user.username,
   };
   window.PalovTG = {
     inTG: function () { return true; },
     submit: function (dish, score, playS) {
+      versusRival(dish, score);
       if (!(playS >= MIN_PLAY_S)) { note("Ro‘yxatga faqat 3 daqiqadan uzoq pishirilgan taom kiradi."); return; }
       var r = { id: Date.now() + "_" + Math.random(), uid: me(), dish: dish, score: score, play_s: playS };
       var list = unsent(); list.push(r); keep(list);
@@ -172,7 +197,11 @@
     },
     done: function () { if (cook && !cook.done) { cook.done = 1; count(); } },
     // The bot link opens the game right inside Telegram; the site link threw the friend out to a browser.
-    share: function (text) { shareLink(text, BOT_LINK); },
+    share: function (text) {
+      var m = /(\d{1,3})%/.exec(text), dish = cook && DISH[cook.dish] ? cook.dish : "";
+      if (!m || !dish) { shareLink(text, BOT_LINK); return; }
+      shareLink(text.replace("Sen ham uddalaysanmi?", "Meni yengib ko‘r!"), BOT_LINK.replace(/=g$/, "=b_" + dish + "_" + m[1]));
+    },
   };
   flush(false);   // results left over from last time
 })();
