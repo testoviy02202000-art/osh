@@ -12,13 +12,8 @@
   const BOARDS = [
     ['week', 'Bu hafta'],
     ['all', 'Barcha vaqt'],
-    ['ny', 'Yangi yil'],
     ['group', 'Guruh']
   ];
-  // New Year contest (server/worker.js NY): the tab stays a week longer to show the winners.
-  const NY_END = Date.parse('2027-01-01T00:00:00+05:00');
-  const nyOn = () => Date.now() < NY_END;
-  const nyShown = () => Date.now() < NY_END + 7 * 86400000;
   const AVATAR_COLORS = ['#8f3a2e', '#9c6224', '#2c6e68', '#5c4b7a', '#7a3b52', '#3d6b47', '#8a4f38', '#2e5d78'];
   const CACHE_TTL = 30000;
   const ORNAMENT_SVG =
@@ -38,9 +33,6 @@
 .pt-x{width:44px;height:44px;border:1px solid #3a2a1e;border-radius:12px;background:#211812;color:#f8f1e4;font-size:20px;line-height:1;display:flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0}
 .pt-x:active{transform:scale(.94);background:#2c2018}
 .pt-orn{height:8px;margin:0 16px 10px;background-image:${ORNAMENT_SVG};background-repeat:repeat-x;background-position:center;opacity:.9}
-.pt-ny{display:block;width:calc(100% - 32px);margin:-2px 16px 10px;padding:0;border:0;background:none;color:#b9a58c;font:inherit;font-size:12px;line-height:1.45;text-align:left}
-button.pt-ny{cursor:pointer;min-height:28px}
-.pt-ny.hid,.pt-chips.hid{display:none}
 .pt-tabs{display:flex;gap:6px;margin:0 16px 10px;padding:3px;background:#211812;border:1px solid #3a2a1e;border-radius:12px}
 .pt-tab{flex:1;height:34px;padding:0;white-space:nowrap;border:0;border-radius:9px;background:transparent;color:#b9a58c;font-size:13px;font-weight:600;cursor:pointer;transition:opacity 120ms}
 .pt-tab.on{background:#d9982c;color:#120d0a}
@@ -235,12 +227,6 @@ button.pt-ny{cursor:pointer;min-height:28px}
       chipsWrap.appendChild(b);
     });
 
-    // One small line about the contest: a link on the other tabs, the rules on its own tab
-    const nyLink = makeEl('button', 'pt-ny hid', '\ud83c\udf84 Yangi yil bellashuvi: top 3 ga Telegram Premium \u203a');
-    nyLink.type = 'button';
-    nyLink.onclick = () => tabBtns.ny.onclick();
-    const nyRules = makeEl('div', 'pt-ny hid');
-
     // Scrollable leaderboard body
     const body = makeEl('div', 'pt-body');
 
@@ -255,7 +241,7 @@ button.pt-ny{cursor:pointer;min-height:28px}
     };
     ft.append(meBar, invBtn);
 
-    shell.append(hd, orn, tabsWrap, subTabsWrap, nyLink, nyRules, chipsWrap, body, ft);
+    shell.append(hd, orn, tabsWrap, subTabsWrap, chipsWrap, body, ft);
     ov.appendChild(shell);
     document.body.appendChild(ov);
 
@@ -263,7 +249,7 @@ button.pt-ny{cursor:pointer;min-height:28px}
       if (state.open && e.key === 'Escape') PalovTop.hide();
     });
 
-    el = { ov, tabBtns, subTabsWrap, subTabBtns, chipsWrap, chipBtns, nyLink, nyRules, body, meBar };
+    el = { ov, tabBtns, subTabsWrap, subTabBtns, chipBtns, body, meBar };
   }
 
   function syncControls() {
@@ -271,16 +257,7 @@ button.pt-ny{cursor:pointer;min-height:28px}
       const b = el.tabBtns[id];
       b.classList.toggle('on', state.board === id);
       if (id === 'group') b.classList.toggle('hid', !state.groupAvailable);
-      if (id === 'ny') b.classList.toggle('hid', !nyShown());
     });
-    const ny = state.board === 'ny';
-    el.nyLink.classList.toggle('hid', ny || !nyOn());
-    el.nyRules.classList.toggle('hid', !ny);
-    el.chipsWrap.classList.toggle('hid', ny); // the contest is one dish
-    el.nyRules.textContent = !nyOn() ? 'Toshkent to\u2018y oshi. Bellashuv 31-dekabrda tugadi.' :
-      'Toshkent to\u2018y oshi, Oshpaz rejimi, 31-dekabrgacha. Eng yaxshi 3 oshpazga Telegram Premium. Ball teng bo\u2018lsa, tezroq pishirgan yuqorida. ' +
-      (api().hasUser === false ? 'Sovrin olish uchun Telegram\u2019da username qo\u2018ying va o\u2018yinni qayta oching.'
-        : 'Sovrin uchun username\u2019ingizni faqat tashkilotchi ko\u2018radi.');
     if (el.subTabsWrap) {
       el.subTabsWrap.classList.toggle('hid', state.board !== 'group');
       ['week', 'all'].forEach((id) => {
@@ -334,7 +311,7 @@ button.pt-ny{cursor:pointer;min-height:28px}
     }
 
     if (!rows.length) {
-      el.body.replaceChildren(makeEl('div', 'pt-msg', 'Hali hech kim pishirmadi. Birinchi bo\u2018ling!'));
+      el.body.replaceChildren(makeEl('div', 'pt-msg', 'Hali natija yo\u2018q.'));
       return;
     }
 

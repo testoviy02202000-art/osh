@@ -48,7 +48,7 @@
     if (window.PalovTop) return Promise.resolve();
     if (!uiLoading) uiLoading = new Promise(function (ok, bad) {
       var s = document.createElement("script");
-      s.src = "tg-top.js?v=55"; s.onload = ok; s.onerror = bad;
+      s.src = "tg-top.js?v=56"; s.onload = ok; s.onerror = bad;
       document.head.appendChild(s);
     });
     return uiLoading;
@@ -69,12 +69,11 @@
   }
 
   // "Beat my osh": the share link carries the dish and the score, nothing about who sent it.
-  var user = (tg.initDataUnsafe && tg.initDataUnsafe.user) || {};
   var DISH = { toy_osh: "Toshkent to‘y oshi", samarqand_osh: "Samarqand oshi", qozon_kabob: "Qozon kabob", yilik_shorva: "Yilik sho‘rva" };
   var rival = /^b_([a-z_]+)_(\d{1,3})$/.exec((tg.initDataUnsafe && tg.initDataUnsafe.start_param) || "");
   rival = rival && DISH[rival[1]] && +rival[2] <= 100 ? { dish: rival[1], score: +rival[2] } : null;
   function greetRival() {
-    if (rival) note("Do‘stingiz natijasi: " + DISH[rival.dish] + ", " + rival.score + "%. Oshpaz rejimida yengib ko‘ring!");
+    if (rival) note("Do‘stingiz natijasi: " + DISH[rival.dish] + ", " + rival.score + "%. Oshpaz rejimida pishirsangiz, ikkalasi solishtiriladi.");
   }
   function versusRival(dish, score) {
     if (!rival || rival.dish !== dish) return;
@@ -109,10 +108,6 @@
         if (res.status === 400) { drop(r.id); return true; }   // the server will never take this one
         if (!res.ok) throw new Error("http " + res.status);
         drop(r.id); haptic("success");
-        res.json().then(function (a) {   // New Year contest place; the owner sees the username only for the prize
-          if (a.ny) note("Yangi yil bellashuvida " + a.ny + "-o‘rindasiz. " + (user.username ? "Sovrin uchun username’ingizni faqat tashkilotchi ko‘radi."
-            : "Sovrin olish uchun Telegram’da username qo‘ying."));
-        }).catch(function () {});
         if (r.late) note("Natijangiz ro‘yxatga yuborildi: " + r.score + "%");
         return true;
       })
@@ -165,9 +160,8 @@
 
   window.PalovAPI = {
     top: function (dish, board, period) { return post("/top", { dish: dish, board: board, period: period || "week" }); },
-    invite: function () { haptic("light"); shareLink("Palov: kim eng mazali osh pishiradi? Meni yengib ko‘r!", BOT_LINK); },
+    invite: function () { haptic("light"); shareLink("Palov: osh pishirishni o‘rgatadigan simulyator. Telegramning o‘zida ochiladi.", BOT_LINK); },
     haptic: haptic,
-    hasUser: !!user.username,
   };
   window.PalovTG = {
     inTG: function () { return true; },
@@ -200,7 +194,7 @@
     share: function (text) {
       var m = /(\d{1,3})%/.exec(text), dish = cook && DISH[cook.dish] ? cook.dish : "";
       if (!m || !dish) { shareLink(text, BOT_LINK); return; }
-      shareLink(text.replace("Sen ham uddalaysanmi?", "Meni yengib ko‘r!"), BOT_LINK.replace(/=g$/, "=b_" + dish + "_" + m[1]));
+      shareLink("Palov simulyatorida " + DISH[dish] + " pishirdim: " + m[1] + "%. Sen ham pishirib ko‘r.", BOT_LINK.replace(/=g$/, "=b_" + dish + "_" + m[1]));
     },
   };
   flush(false);   // results left over from last time
