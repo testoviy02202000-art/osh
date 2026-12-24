@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="uz">
 	<head>
-		<script>window.PALOV_VERSION="0.67.0";window.PALOV_FILES={"index.js": {"h": "e5dc4368b92d", "n": 243663, "z": 59527, "x": "gz"}, "index.wasm": {"h": "0a171858b517", "n": 22960160, "z": 3891409, "x": "br"}, "index.pck": {"h": "13d62946d40a", "n": 1866340, "z": 867281, "x": "br"}, "game.pck": {"h": "bf29e345c572", "n": 1982072, "z": 525150, "x": "br"}, "sounds.pck": {"h": "5e8e04686f51", "n": 2258804, "z": 1963487, "x": "gz"}, "art.pck": {"h": "16e25d151b0a", "n": 3200972, "z": 3187655, "x": "gz"}, "unbrotli.wasm": {"h": "5bc03e432819", "n": 171748, "z": 72429, "x": "gz"}};window.PALOV_MIRROR="https://cdn.jsdelivr.net/gh/testoviy02202000-art/osh@ddef222f7f31ad98162ccb6a56e998b2b91765d8/f/";
+		<script>window.PALOV_VERSION="0.67.1";window.PALOV_FILES={"index.js": {"h": "e5dc4368b92d", "n": 243663, "z": 59527, "x": "gz"}, "index.wasm": {"h": "25eaf3948469", "n": 22959972, "z": 3889880, "x": "br"}, "index.pck": {"h": "d63ed0b49cd4", "n": 1869892, "z": 869906, "x": "br"}, "game.pck": {"h": "245e2682cd23", "n": 1990704, "z": 527597, "x": "br"}, "sounds.pck": {"h": "5e8e04686f51", "n": 2258804, "z": 1963487, "x": "gz"}, "art.pck": {"h": "16e25d151b0a", "n": 3200972, "z": 3187655, "x": "gz"}, "unbrotli.wasm": {"h": "5bc03e432819", "n": 171748, "z": 72429, "x": "gz"}};window.PALOV_MIRROR="https://cdn.jsdelivr.net/gh/testoviy02202000-art/osh@981931b03dedeef7f5927a1002b28d9364062a34/f/";
 /* Palov page loader (v0.62). Put inline at the top of <head> by tools/make_web_site.py.
  *
  * Measured from Tashkent (Dec 22-23): jsDelivr fills the player's whole line (8.8 of 9.5 Mbit/s, about what a
@@ -740,7 +740,7 @@ body { color: white; background: #e6301a; overflow: hidden; touch-action: none; 
 		<script type="application/ld+json">{"@context":"https://schema.org","@type":"VideoGame","name":"Palov","alternateName":["Osh simulyatori","Симулятор плова","Plov cooking game"],"url":"https://testoviy02202000-art.github.io/osh/","image":"https://testoviy02202000-art.github.io/osh/cover-uz.jpg","description":"Haqiqiy o‘zbek oshini bosqichma-bosqich pishirishni o‘rgatadigan bepul o‘yin: Toshkent to‘y oshi, Samarqand oshi, Qozon kabob, Yilik sho‘rva.","inLanguage":"uz","genre":["Simulation","Cooking"],"gamePlatform":["Web browser","Android"],"operatingSystem":"Android, Web","applicationCategory":"Game","offers":{"@type":"Offer","price":"0","priceCurrency":"UZS"},"author":{"@type":"Person","name":"Odysseus"}}</script>
 		<!-- SEO-END -->
 	<script>/* v0.48: inside a Telegram Mini App: tell Telegram we are ready, full height, no swipe-to-close while stirring */
-(function(){var tg=/tgWebApp/.test(location.hash+location.search)||window.TelegramWebviewProxy;if(!tg)return;var s=document.createElement('script');s.src='https://telegram.org/js/telegram-web-app.js';s.async=true;s.onload=function(){try{var w=Telegram.WebApp;w.ready();w.expand();if(w.disableVerticalSwipes)w.disableVerticalSwipes();if(w.setHeaderColor)w.setHeaderColor('#e6301a');}catch(e){}var t=document.createElement('script');t.src='tg.js?v=0.67.0';document.head.appendChild(t);};document.head.appendChild(s);})();</script>
+(function(){var tg=/tgWebApp/.test(location.hash+location.search)||window.TelegramWebviewProxy;if(!tg)return;var s=document.createElement('script');s.src='https://telegram.org/js/telegram-web-app.js';s.async=true;s.onload=function(){try{var w=Telegram.WebApp;w.ready();w.expand();if(w.disableVerticalSwipes)w.disableVerticalSwipes();if(w.setHeaderColor)w.setHeaderColor('#e6301a');}catch(e){}var t=document.createElement('script');t.src='tg.js?v=0.67.1';document.head.appendChild(t);};document.head.appendChild(s);})();</script>
 	</head>
 	<body>
 		<canvas id="canvas">
@@ -778,7 +778,9 @@ body { color: white; background: #e6301a; overflow: hidden; touch-action: none; 
  *
  * The page never cooks: it only collects what the player wants (intent) and the game asks for it (Game._watch_front):
  *   PalovFront.take()      the intent once, as JSON: {go: "cook" | "recipe" | "resume", dish, chef}; "" = nothing yet
- *   PalovFront.menuReady() the game's own menu is drawn. On the home screen we fade out over it: same picture, same places.
+ *   PalovFront.menuReady(stay)  the game's own menu is drawn. On the home screen we fade out over it: same picture,
+ *                          same places. stay = not yet, the kitchen is still being rehearsed (kitchen_rehearsal.gd).
+ *   PalovFront.calm()      no finger down and no tap or scroll just now
  *   PalovFront.on()        still on the screen?   .home() is the home screen the one showing?
  *   PalovFront.prog(f)     how far the kitchen's own loading is (0..1)
  *   PalovFront.done()      the screen asked for is there
@@ -898,6 +900,16 @@ body { color: white; background: #e6301a; overflow: hidden; touch-action: none; 
     if (c) c.focus();
   }
 
+  // The kitchen gets ready behind these screens in small parts, but never while the player taps or scrolls.
+  var touched = 0, finger = false;
+  function touch(e) {
+    touched = performance.now();
+    if (e.type === "pointerdown") finger = true;
+    if (e.type === "pointerup" || e.type === "pointercancel") finger = false;
+  }
+  ["pointerdown", "pointerup", "pointercancel", "wheel"].forEach(function (n) { root.addEventListener(n, touch, { passive: true, capture: true }); });
+  root.addEventListener("scroll", touch, { passive: true, capture: true });
+
   root.addEventListener("click", function (e) {
     var b = e.target.closest("button");
     if (!b || intent || gone) return;
@@ -927,7 +939,8 @@ body { color: white; background: #e6301a; overflow: hidden; touch-action: none; 
       taken = true;
       return JSON.stringify(intent);
     },
-    menuReady: function () { menu = true; progress(); if (screen === "home") leave(); },
+    menuReady: function (stay) { menu = true; progress(); if (screen === "home" && !stay) leave(); },
+    calm: function () { return !finger && performance.now() - touched > 700; },   // no tap or scroll just now
     prog: function (f) { kitchen = Math.max(kitchen, f); progress(); },
     done: leave,
     busy: function () { return !gone && screen !== "home"; }
@@ -952,7 +965,7 @@ body { color: white; background: #e6301a; overflow: hidden; touch-action: none; 
 		<script>
 (function () {
 	var notice = document.getElementById('status-notice');
-	var config = {"args": [], "canvasResizePolicy": 2, "executable": "index", "focusCanvas": true, "gdextensionLibs": [], "fileSizes": {"index.pck": 1866340, "index.wasm": 22960160}};
+	var config = {"args": [], "canvasResizePolicy": 2, "executable": "index", "focusCanvas": true, "gdextensionLibs": [], "fileSizes": {"index.pck": 1869892, "index.wasm": 22959972}};
 	if (config.args.length || !window.PalovFront) {   // the self-test, or a browser that front.js does not know
 		document.getElementById('front').remove();
 		delete window.PalovFront;
